@@ -1,9 +1,21 @@
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '')
+const TOKEN_KEY = 'kickmate_token'
+
+export const authToken = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: token => localStorage.setItem(TOKEN_KEY, token),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+}
 
 async function request(path, options = {}) {
+  const token = authToken.get()
   const response = await fetch(`${API_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
     ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
   })
 
   if (!response.ok) {
@@ -16,6 +28,12 @@ async function request(path, options = {}) {
 
   if (response.status === 204) return null
   return response.json()
+}
+
+export const authApi = {
+  login: credentials => request('/api/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
+  register: profile => request('/api/auth/register', { method: 'POST', body: JSON.stringify(profile) }),
+  me: () => request('/api/auth/me'),
 }
 
 export const activitiesApi = {

@@ -24,6 +24,16 @@ docker compose up --build
 
 Frontend ใช้ `VITE_API_URL` สำหรับกำหนด Backend URL โดย Docker Compose ตั้งค่าเป็น `http://localhost:3000` ไว้แล้ว
 
+## Authentication API (JWT)
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `POST` | `/api/auth/register` | สมัครสมาชิกและรับ JWT |
+| `POST` | `/api/auth/login` | เข้าสู่ระบบด้วยอีเมลหรือรหัสนักศึกษา |
+| `GET` | `/api/auth/me` | อ่านข้อมูลผู้ใช้จาก Bearer token |
+
+การสร้าง แก้ไข และลบกิจกรรมต้องส่ง header `Authorization: Bearer <token>` ส่วน frontend จะจัดเก็บ token ใน `localStorage` และแนบไปกับ API request ให้อัตโนมัติ ใน production ควรกำหนด `JWT_SECRET` เป็น secret ที่ยาวและคาดเดาไม่ได้
+
 ## เปิดเฉพาะ Frontend
 
 ```bash
