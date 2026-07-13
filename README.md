@@ -42,6 +42,8 @@ Frontend ใช้ `VITE_API_URL` สำหรับกำหนด Backend URL 
 
 การสร้าง แก้ไข ลบ เข้าร่วมกิจกรรม และใช้งานแชตต้องส่ง header `Authorization: Bearer <token>` ส่วน frontend จะจัดเก็บ token ใน `localStorage` และแนบไปกับ API request ให้อัตโนมัติ ใน production ควรกำหนด `JWT_SECRET` เป็น secret ที่ยาวและคาดเดาไม่ได้
 
+การสมัครสมาชิกอนุญาตอีเมล `@gmail.com` และ `@loeitech.ac.th` รหัสผ่านต้องมี 8-72 ตัวอักษร มีตัวอักษรและตัวเลขอย่างน้อยอย่างละ 1 ตัว และไม่มีช่องว่าง
+
 ## เปิดเฉพาะ Frontend
 
 ```bash
