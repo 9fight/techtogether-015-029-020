@@ -3,7 +3,7 @@ import { ArrowLeft, CalendarDays, CheckCheck, ChevronRight, Clock3, Image, Info,
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { activitiesApi, formatThaiDate, messagesApi } from '../api.js'
 
-const props = defineProps({ conversationId: { type: Number, default: 1 } })
+const props = defineProps({ conversationId: { type: Number, default: 1 }, currentUser: { type: Object, default: null } })
 const emit = defineEmits(['back', 'home', 'select'])
 const draft = ref('')
 const query = ref('')
@@ -24,7 +24,7 @@ const activityInfo = computed(() => activityDetails.value
   : ['กำลังโหลด...','',''])
 
 function formatMessage(row) {
-  return { id:row.id, from:row.sender === 'คุณ' ? 'me' : 'them', text:row.body, time:new Intl.DateTimeFormat('th-TH',{hour:'2-digit',minute:'2-digit'}).format(new Date(row.created_at)) }
+  return { id:row.id, from:row.sender === props.currentUser?.name ? 'me' : 'them', text:row.body, time:new Intl.DateTimeFormat('th-TH',{hour:'2-digit',minute:'2-digit'}).format(new Date(row.created_at)) }
 }
 async function loadChat() {
   loading.value=true; loadError.value=''
@@ -41,7 +41,7 @@ async function send() {
   const text = draft.value.trim()
   if (!text) return
   try {
-    const saved = await messagesApi.send(props.conversationId, 'คุณ', text)
+    const saved = await messagesApi.send(props.conversationId, text)
     messages.value.push(formatMessage(saved)); draft.value = ''; emojiOpen.value = false
     const conversation = conversations.value.find(item => item.id === props.conversationId)
     if (conversation) { conversation.preview=saved.body; conversation.time=formatMessage(saved).time }

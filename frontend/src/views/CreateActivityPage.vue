@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 import { activitiesApi, activityToForm, formToActivity } from '../api.js'
 
-const props = defineProps({ mode: { type: String, default: 'create' }, activityId: { type: Number, default: 1 } })
+const props = defineProps({ mode: { type: String, default: 'create' }, activityId: { type: Number, default: 1 }, currentUser: { type: Object, default: null } })
 const emit = defineEmits(['back', 'home', 'deleted'])
 const isEdit = computed(() => props.mode === 'edit')
 
@@ -65,7 +65,10 @@ async function publish() {
   submitting.value = true
   pageError.value = ''
   try {
-    const payload = formToActivity(form.value, existingRecord.value || {})
+    const payload = formToActivity(form.value, existingRecord.value || {
+      host: props.currentUser?.name,
+      host_info: props.currentUser?.studentId ? `รหัสนักศึกษา ${props.currentUser.studentId}` : undefined,
+    })
     existingRecord.value = isEdit.value
       ? await activitiesApi.update(props.activityId, payload)
       : await activitiesApi.create(payload)
@@ -143,7 +146,7 @@ onMounted(loadActivity)
 
         <aside class="create-aside">
           <span class="preview-label">{{ isEdit ? 'ตัวอย่างหลังแก้ไข' : 'ตัวอย่างก่อนเผยแพร่' }}</span>
-          <article class="preview-card"><div class="preview-art"><span>{{ form.sport }}</span><div><Volleyball /><i></i></div><small>KICKMATE / OPEN PLAY</small></div><div class="preview-body"><span class="preview-status"><i></i> เปิดรับอีก {{ form.total - 1 }} คน</span><h3>{{ form.title || 'ชื่อกิจกรรมของคุณ' }}</h3><div><span><MapPin :size="16" /> {{ form.location || 'สถานที่นัดพบ' }}</span><span><CalendarDays :size="16" /> {{ formattedDate }}</span><span><Clock3 :size="16" /> {{ form.startTime || '--:--' }} – {{ form.endTime || '--:--' }} น.</span></div><footer><span><i>ค</i> คุณ (ผู้สร้าง)</span><b>1/{{ form.total }} คน</b></footer></div></article>
+          <article class="preview-card"><div class="preview-art"><span>{{ form.sport }}</span><div><Volleyball /><i></i></div><small>KICKMATE / OPEN PLAY</small></div><div class="preview-body"><span class="preview-status"><i></i> เปิดรับอีก {{ form.total - 1 }} คน</span><h3>{{ form.title || 'ชื่อกิจกรรมของคุณ' }}</h3><div><span><MapPin :size="16" /> {{ form.location || 'สถานที่นัดพบ' }}</span><span><CalendarDays :size="16" /> {{ formattedDate }}</span><span><Clock3 :size="16" /> {{ form.startTime || '--:--' }} – {{ form.endTime || '--:--' }} น.</span></div><footer><span><i>{{ currentUser?.name?.[0] || 'ค' }}</i> {{ currentUser?.name || 'คุณ' }} (ผู้สร้าง)</span><b>1/{{ form.total }} คน</b></footer></div></article>
           <div class="aside-tip"><Sparkles /><p><b>เคล็ดลับ</b><br>กิจกรรมที่มีชื่อชัดเจนและระบุสถานที่ครบ มักได้สมาชิกเร็วกว่า</p></div>
           <div class="desktop-submit"><button type="button" @click="emit('back')">ยกเลิก</button><button type="button" :disabled="submitting" @click="publish"><span v-if="submitting" class="spinner"></span><template v-else>{{ isEdit ? 'บันทึกการเปลี่ยนแปลง' : 'เผยแพร่กิจกรรม' }} <ChevronRight :size="18" /></template></button></div>
           <button v-if="isEdit" class="delete-activity-button" @click="showDelete=true">ลบกิจกรรมนี้</button>

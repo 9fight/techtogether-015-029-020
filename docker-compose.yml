@@ -21,6 +21,7 @@ services:
     environment:
       PORT: 3000
       DATABASE_URL: postgresql://postgres:postgres@db:5432/kickmate
+      JWT_SECRET: ${JWT_SECRET:-kickmate-local-development-secret}
     depends_on:
       db:
         condition: service_healthy
