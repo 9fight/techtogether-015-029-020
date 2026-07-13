@@ -1,11 +1,12 @@
 <script setup>
 import { ArrowRight, CalendarDays, Clock3, Menu, Plus, Sparkles, Users, Volleyball, X } from '@lucide/vue'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ActivitiesPage from './views/ActivitiesPage.vue'
 import CreateActivityPage from './views/CreateActivityPage.vue'
 import ActivityDetailPage from './views/ActivityDetailPage.vue'
 import NotFoundPage from './views/NotFoundPage.vue'
 import ChatPage from './views/ChatPage.vue'
+import { activitiesApi, formatThaiDate } from './api.js'
 const menuOpen = ref(false)
 const detailMatch = () => window.location.pathname.match(/^\/activities\/(\d+)$/)
 const editMatch = () => window.location.pathname.match(/^\/activities\/(\d+)\/edit$/)
@@ -22,12 +23,17 @@ const pageFromPath = () => {
 }
 const currentPage = ref(pageFromPath())
 const selectedActivityId = ref(Number(messageMatch()?.[1] || editMatch()?.[1] || detailMatch()?.[1] || 1))
-const activities = [
-  { sport:'ฟุตบอล', place:'โดมอเนกประสงค์', day:'วันนี้', time:'16:30 – 18:00 น.', joined:4, total:5, host:'นนท์ ปวช.2', tone:'lime' },
-  { sport:'บาสเกตบอล', place:'สนามบาส อาคาร 4', day:'พรุ่งนี้', time:'17:00 – 18:30 น.', joined:6, total:8, host:'มิกซ์ ปวส.1', tone:'mint' },
-  { sport:'วิ่งออกกำลัง', place:'รอบสนามฟุตบอล', day:'ศุกร์นี้', time:'16:00 – 17:00 น.', joined:3, total:6, host:'เจน ปวช.3', tone:'sun' },
-]
-const ticker = ['ฟุตบอลเย็นนี้', 'ขาดอีก 1 คน', 'โดมอเนกประสงค์', '16:30 – 18:00', 'เพื่อนใหม่รออยู่']
+const activities = ref([])
+const toneMap = { ฟุตบอล:'lime', บาสเกตบอล:'mint', วิ่ง:'sun', แบดมินตัน:'mint', วอลเลย์บอล:'lime' }
+const featuredActivity = computed(() => activities.value[0] || null)
+const totalMembers = computed(() => activities.value.reduce((sum,item) => sum + Number(item.joined || 0), 0))
+const ticker = computed(() => activities.value.length
+  ? activities.value.flatMap(item => [item.title, `เหลือ ${Math.max(0,item.total-item.joined)} ที่`, item.place, item.time])
+  : ['ยังไม่มีกิจกรรม', 'สร้างกิจกรรมแรกของคุณ', 'ชวนเพื่อนมาเล่นด้วยกัน'])
+async function loadLandingActivities() {
+  try { activities.value = (await activitiesApi.list()).slice(0,3).map(item => ({ ...item, day:formatThaiDate(item.date), tone:toneMap[item.sport] || 'lime' })) }
+  catch { activities.value = [] }
+}
 const syncPath = () => { currentPage.value = pageFromPath(); selectedActivityId.value = Number(messageMatch()?.[1] || editMatch()?.[1] || detailMatch()?.[1] || 1) }
 const openActivities = () => { history.pushState({}, '', '/activities'); currentPage.value = 'activities'; window.scrollTo(0, 0) }
 const openCreate = () => { history.pushState({}, '', '/activities/create'); currentPage.value = 'create'; window.scrollTo(0, 0) }
@@ -36,7 +42,7 @@ const openEdit = id => { history.pushState({}, '', `/activities/${id}/edit`); se
 const openChat = id => { history.pushState({}, '', `/messages/${id}`); selectedActivityId.value = id; currentPage.value = 'chat'; window.scrollTo(0, 0) }
 const showNotFound = () => { currentPage.value = 'notfound'; window.scrollTo(0, 0) }
 const goHome = () => { history.pushState({}, '', '/'); currentPage.value = 'home'; window.scrollTo(0, 0) }
-onMounted(() => window.addEventListener('popstate', syncPath))
+onMounted(() => { window.addEventListener('popstate', syncPath); loadLandingActivities() })
 onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
 </script>
 
@@ -61,10 +67,10 @@ onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
           <h1><span>นัดเพื่อน</span><br><em>ไปเล่นกัน!</em></h1>
           <p>คนไม่ครบไม่เป็นไร — สร้างนัด ชวนเพื่อนใหม่<br>แล้วเปลี่ยนเวลาว่างให้เป็นช่วงเวลาดี ๆ ด้วยกัน</p>
           <div class="hero-actions"><button class="primary" @click="openActivities">ดูกิจกรรมใกล้ฉัน <ArrowRight :size="19"/></button><button class="secondary" @click="openCreate"><Plus :size="19"/> สร้างนัดใหม่</button></div>
-          <div class="proof"><div><i>น</i><i>ม</i><i>จ</i><i>+</i></div><span><b>120+ นักศึกษา</b><br>พร้อมออกไปทำกิจกรรมด้วยกัน</span></div>
+          <div class="proof"><div><i v-for="activity in activities.slice(0,3)" :key="activity.id">{{ activity.host?.[0] || 'ค' }}</i><i>+</i></div><span><b>{{ totalMembers }} นักศึกษา</b><br>กำลังเข้าร่วมกิจกรรมในระบบ</span></div>
         </div>
-        <div class="hero-sticker sticker-one"><span>วันนี้</span><b>16:30</b><small>โดมอเนกประสงค์</small></div>
-        <div class="hero-sticker sticker-two"><Volleyball/><span><b>4/5</b> คน</span><small>ขาดอีก 1 คน</small></div>
+        <div class="hero-sticker sticker-one"><span>{{ featuredActivity ? formatThaiDate(featuredActivity.date) : 'ยังไม่มีนัด' }}</span><b>{{ featuredActivity?.time?.split(' ')[0] || '--:--' }}</b><small>{{ featuredActivity?.place || 'สร้างกิจกรรมแรกได้เลย' }}</small></div>
+        <div class="hero-sticker sticker-two"><Volleyball/><span><b>{{ featuredActivity?.joined || 0 }}/{{ featuredActivity?.total || 0 }}</b> คน</span><small>เหลืออีก {{ featuredActivity ? Math.max(0,featuredActivity.total-featuredActivity.joined) : 0 }} คน</small></div>
         <div class="hero-ball"><Volleyball/></div>
       </section>
 
@@ -76,7 +82,8 @@ onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
 
       <section id="activities" class="activities">
         <div class="section-head"><div><span>กิจกรรมที่กำลังเปิดรับ</span><h2>วันนี้ ไปทำอะไรดี?</h2></div><button @click="openActivities">ดูกิจกรรมทั้งหมด <ArrowRight :size="18"/></button></div>
-        <div class="card-grid"><article v-for="activity in activities" :key="activity.place" class="card"><div class="card-art" :class="activity.tone"><span><Volleyball :size="24"/></span><b>{{activity.sport}}</b><small>เหลือ {{activity.total-activity.joined}} ที่</small></div><div class="card-body"><h3>{{activity.place}}</h3><div class="details"><span><CalendarDays :size="15"/> {{activity.day}}</span><span><Clock3 :size="15"/> {{activity.time}}</span></div><div class="progress"><i :style="{width:`${activity.joined/activity.total*100}%`}"></i></div><footer><span><i>{{activity.host[0]}}</i>{{activity.host}}</span><b>{{activity.joined}}/{{activity.total}} คน</b></footer></div></article></div>
+        <div v-if="activities.length" class="card-grid"><article v-for="activity in activities" :key="activity.id" class="card" @click="openDetail(activity.id)"><div class="card-art" :class="activity.tone"><span><Volleyball :size="24"/></span><b>{{activity.sport}}</b><small>เหลือ {{activity.total-activity.joined}} ที่</small></div><div class="card-body"><h3>{{activity.place}}</h3><div class="details"><span><CalendarDays :size="15"/> {{activity.day}}</span><span><Clock3 :size="15"/> {{activity.time}}</span></div><div class="progress"><i :style="{width:`${activity.joined/activity.total*100}%`}"></i></div><footer><span><i>{{activity.host[0]}}</i>{{activity.host}}</span><b>{{activity.joined}}/{{activity.total}} คน</b></footer></div></article></div>
+        <div v-else class="landing-empty"><Sparkles/><h3>ยังไม่มีกิจกรรมในระบบ</h3><p>เป็นคนแรกที่ชวนเพื่อนออกไปเล่นด้วยกัน</p><button @click="openCreate"><Plus/> สร้างกิจกรรมแรก</button></div>
       </section>
 
       <section id="how" class="how"><div class="how-copy"><span>เริ่มต้นง่ายมาก</span><h2>แค่ 3 ขั้นตอน<br>ก็ได้เพื่อนร่วมทีม</h2><p>ไม่ว่าจะมีทีมอยู่แล้วหรือมาคนเดียว<br>ทุกคนก็เริ่มกิจกรรมดี ๆ ได้</p></div><div class="steps"><article><small>01</small><i><CalendarDays/></i><h3>เลือกกิจกรรม</h3><p>ค้นหานัดที่ตรงกับเวลาว่างและสิ่งที่คุณชอบ</p></article><article><small>02</small><i><Users/></i><h3>กดเข้าร่วม</h3><p>ดูจำนวนคน สถานที่ แล้วกดเข้าร่วมได้ทันที</p></article><article><small>03</small><i><Sparkles/></i><h3>ออกไปสนุก</h3><p>เจอเพื่อนใหม่ แล้วใช้เวลาว่างให้สนุกกว่าเดิม</p></article></div></section>

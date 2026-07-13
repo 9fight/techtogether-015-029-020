@@ -26,12 +26,29 @@ const showDelete = ref(false)
 
 const requiredFields = computed(() => [form.value.sport, form.value.title, form.value.date, form.value.startTime, form.value.endTime, form.value.location])
 const progress = computed(() => Math.round(requiredFields.value.filter(Boolean).length / requiredFields.value.length * 100))
+function localDate(days = 0) { const date = new Date(); date.setDate(date.getDate() + days); return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}` }
+function shortDate(value) { return new Intl.DateTimeFormat('th-TH',{weekday:'short',day:'numeric',month:'short'}).format(new Date(`${value}T00:00:00`)) }
+const minDate = localDate()
+const saturdayOffset = computed(() => { const day = new Date().getDay(); return (6-day+7)%7 || 7 })
+const quickDates = computed(() => [
+  { label:'วันนี้', value:localDate(0), icon:'☀️' },
+  { label:'พรุ่งนี้', value:localDate(1), icon:'🌤️' },
+  { label:'สุดสัปดาห์', value:localDate(saturdayOffset.value), icon:'✨' },
+])
+const timePresets = [
+  { label:'หลังเลิกเรียน', sub:'ยอดนิยม', start:'16:30', end:'18:00' },
+  { label:'ช่วงเย็น', sub:'เล่นสบาย ๆ', start:'17:00', end:'18:30' },
+  { label:'ช่วงเช้า', sub:'ก่อนเข้าเรียน', start:'06:30', end:'07:30' },
+]
+const selectedTimePreset = computed(() => timePresets.findIndex(slot => slot.start===form.value.startTime && slot.end===form.value.endTime))
 const formattedDate = computed(() => {
   if (!form.value.date) return 'เลือกวันที่'
   return new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${form.value.date}T00:00:00`))
 })
 
 function adjustTotal(amount) { form.value.total = Math.min(30, Math.max(2, form.value.total + amount)) }
+function chooseDate(value) { form.value.date=value; delete errors.value.date }
+function chooseTime(slot) { form.value.startTime=slot.start; form.value.endTime=slot.end; delete errors.value.startTime; delete errors.value.endTime }
 function validate() {
   const next = {}
   if (!form.value.title.trim()) next.title = 'ใส่ชื่อกิจกรรมสั้น ๆ เพื่อให้เพื่อนเข้าใจทันที'
@@ -98,7 +115,19 @@ onMounted(loadActivity)
 
           <section class="form-section">
             <div class="form-section-title"><span>02</span><div><h2>เจอกันที่ไหน เมื่อไหร่?</h2><p>ระบุวัน เวลา และจุดนัดพบให้ชัดเจน</p></div></div>
-            <div class="field-grid three"><label class="form-field" :class="{ 'field-error': errors.date }"><span>วันที่ <b>*</b></span><div class="input-icon"><CalendarDays :size="18" /><input v-model="form.date" type="date" @input="delete errors.date" /></div><em v-if="errors.date">{{ errors.date }}</em></label><label class="form-field" :class="{ 'field-error': errors.startTime }"><span>เวลาเริ่ม <b>*</b></span><div class="input-icon"><Clock3 :size="18" /><input v-model="form.startTime" type="time" @input="delete errors.startTime" /></div><em v-if="errors.startTime">{{ errors.startTime }}</em></label><label class="form-field" :class="{ 'field-error': errors.endTime }"><span>เวลาจบ <b>*</b></span><div class="input-icon"><Clock3 :size="18" /><input v-model="form.endTime" type="time" @input="delete errors.endTime" /></div><em v-if="errors.endTime">{{ errors.endTime }}</em></label></div>
+            <div class="friendly-schedule">
+              <div class="schedule-group" :class="{ 'field-error':errors.date }">
+                <div class="schedule-label"><span><CalendarDays /> เลือกวันที่ <b>*</b></span><small>เลือกวันที่สะดวกได้เลย</small></div>
+                <div class="quick-date-grid"><button v-for="option in quickDates" :key="option.label" type="button" :class="{active:form.date===option.value}" @click="chooseDate(option.value)"><i>{{ option.icon }}</i><span><b>{{ option.label }}</b><small>{{ shortDate(option.value) }}</small></span><Check v-if="form.date===option.value" /></button><label class="custom-date" :class="{active:form.date && !quickDates.some(item=>item.value===form.date)}"><i>📅</i><span><b>วันอื่น ๆ</b><small>{{ form.date && !quickDates.some(item=>item.value===form.date) ? shortDate(form.date) : 'เปิดปฏิทิน' }}</small></span><input v-model="form.date" type="date" :min="minDate" aria-label="เลือกวันอื่นจากปฏิทิน" @input="delete errors.date" /></label></div>
+                <em v-if="errors.date"><Info :size="14" /> {{ errors.date }}</em>
+              </div>
+              <div class="schedule-group" :class="{ 'field-error':errors.startTime || errors.endTime }">
+                <div class="schedule-label"><span><Clock3 /> เลือกช่วงเวลา <b>*</b></span><small>ช่วงที่นักศึกษานิยม</small></div>
+                <div class="quick-time-grid"><button v-for="(slot,index) in timePresets" :key="slot.label" type="button" :class="{active:selectedTimePreset===index}" @click="chooseTime(slot)"><span><b>{{ slot.label }}</b><small>{{ slot.sub }}</small></span><strong>{{ slot.start }}<i>—</i>{{ slot.end }}</strong><Check v-if="selectedTimePreset===index" /></button></div>
+                <div class="custom-time-row"><span>หรือกำหนดเวลาเอง</span><label :class="{error:errors.startTime}"><small>เริ่ม</small><input v-model="form.startTime" type="time" step="900" @input="delete errors.startTime" /></label><i>ถึง</i><label :class="{error:errors.endTime}"><small>จบ</small><input v-model="form.endTime" type="time" step="900" @input="delete errors.endTime" /></label></div>
+                <em v-if="errors.startTime || errors.endTime"><Info :size="14" /> {{ errors.startTime || errors.endTime }}</em>
+              </div>
+            </div>
             <label class="form-field" :class="{ 'field-error': errors.location }"><span>สถานที่นัดพบ <b>*</b></span><div class="input-icon"><MapPin :size="18" /><input v-model="form.location" placeholder="เช่น โดมอเนกประสงค์" @input="delete errors.location" /></div><em v-if="errors.location"><Info :size="14" /> {{ errors.location }}</em></label>
           </section>
 

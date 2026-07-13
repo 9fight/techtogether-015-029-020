@@ -26,7 +26,11 @@ function dayLabel(date) {
 function normalize(activity) { return { ...activity, day:dayLabel(activity.date), date:formatThaiDate(activity.date), tone:tones[activity.sport] || 'neon' } }
 async function loadActivities() {
   loading.value = true; loadError.value = ''
-  try { activities.value = (await activitiesApi.list()).map(normalize) }
+  try {
+    activities.value = (await activitiesApi.list()).map(normalize)
+    const participantLists = await Promise.all(activities.value.map(item => activitiesApi.participants(item.id)))
+    joinedIds.value = activities.value.filter((_,index) => participantLists[index].some(person => person.display_name === 'คุณ')).map(item => item.id)
+  }
   catch (error) { loadError.value = error.message }
   finally { loading.value = false }
 }
@@ -42,11 +46,10 @@ const filtered = computed(() => activities.value.filter(activity => {
 function resetFilters() { query.value = ''; activeSport.value = 'ทั้งหมด'; activeDay.value = 'ทุกวัน' }
 async function join(activity) {
   const wasJoined = joinedIds.value.includes(activity.id)
-  const nextJoined = Math.max(0, activity.joined + (wasJoined ? -1 : 1))
-  if (!wasJoined && nextJoined > activity.total) return
+  if (!wasJoined && activity.joined >= activity.total) return
   try {
-    await activitiesApi.update(activity.id, { joined: nextJoined })
-    activity.joined = nextJoined
+    const result = wasJoined ? await activitiesApi.leave(activity.id) : await activitiesApi.join(activity.id)
+    activity.joined = result.activity?.joined ?? result.joined
   } catch (error) { toast.value = error.message; setTimeout(() => toast.value='',2600); return }
   if (wasJoined) {
     joinedIds.value = joinedIds.value.filter(id => id !== activity.id)

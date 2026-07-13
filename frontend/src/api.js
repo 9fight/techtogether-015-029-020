@@ -24,6 +24,15 @@ export const activitiesApi = {
   create: activity => request('/api/activities', { method: 'POST', body: JSON.stringify(activity) }),
   update: (id, activity) => request(`/api/activities/${id}`, { method: 'PUT', body: JSON.stringify(activity) }),
   remove: id => request(`/api/activities/${id}`, { method: 'DELETE' }),
+  participants: id => request(`/api/activities/${id}/participants`),
+  join: (id, displayName = 'คุณ') => request(`/api/activities/${id}/participants`, { method: 'POST', body: JSON.stringify({ display_name: displayName }) }),
+  leave: (id, displayName = 'คุณ') => request(`/api/activities/${id}/participants/${encodeURIComponent(displayName)}`, { method: 'DELETE' }),
+}
+
+export const messagesApi = {
+  conversations: () => request('/api/conversations'),
+  list: activityId => request(`/api/activities/${activityId}/messages`),
+  send: (activityId, sender, body) => request(`/api/activities/${activityId}/messages`, { method: 'POST', body: JSON.stringify({ sender, body }) }),
 }
 
 export function formToActivity(form, existing = {}) {
@@ -39,6 +48,8 @@ export function formToActivity(form, existing = {}) {
     host_info: existing.host_info || 'นักศึกษาวิทยาลัยเทคนิค',
     total: Number(form.total),
     joined: existing.joined ?? 1,
+    note: form.note.trim(),
+    approval: Boolean(form.approval),
   }
 }
 
@@ -54,8 +65,8 @@ export function activityToForm(activity) {
     location: activity.place || '',
     total: Number(activity.total) || 2,
     level: activity.level || 'เล่นสนุก',
-    note: '',
-    approval: false,
+    note: activity.note || '',
+    approval: Boolean(activity.approval),
   }
 }
 
