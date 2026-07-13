@@ -1,10 +1,10 @@
 <script setup>
-import { ArrowLeft, CalendarDays, Check, ChevronDown, Clock3, MapPin, Plus, Search, SlidersHorizontal, Sparkles, Users, Volleyball, X } from '@lucide/vue'
+import { ArrowLeft, Bell, CalendarDays, Check, ChevronDown, Clock3, LayoutDashboard, MapPin, Plus, Search, SlidersHorizontal, Sparkles, Users, Volleyball, X } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { activitiesApi, formatThaiDate } from '../api.js'
 
 const props = defineProps({ currentUser: { type: Object, default: null } })
-const emit = defineEmits(['back', 'create', 'view', 'login', 'logout'])
+const emit = defineEmits(['back', 'create', 'view', 'login', 'logout', 'my-activities', 'notifications'])
 
 const query = ref('')
 const activeSport = ref('ทั้งหมด')
@@ -73,7 +73,7 @@ watch(() => props.currentUser?.name, (name, previous) => { if (name && name !== 
     <header class="activities-nav">
       <button class="back-button" aria-label="กลับหน้าหลัก" @click="$emit('back')"><ArrowLeft :size="20" /></button>
       <button class="activities-brand" @click="$emit('back')"><span class="ap-logo"><i></i><i></i><i></i></span><b>KickMate</b></button>
-      <div class="activities-nav-actions"><button class="ap-login" @click="currentUser ? $emit('logout') : $emit('login')">{{ currentUser ? `${currentUser.name} · ออกจากระบบ` : 'เข้าสู่ระบบ' }}</button><button class="ap-create" @click="$emit('create')"><Plus :size="17" /> สร้างกิจกรรม</button></div>
+      <div class="activities-nav-actions"><button v-if="currentUser" class="ap-login ap-shortcut" @click="$emit('my-activities')"><LayoutDashboard/> กิจกรรมของฉัน</button><button v-if="currentUser" class="ap-icon" title="การแจ้งเตือน" @click="$emit('notifications')"><Bell/></button><button class="ap-login" @click="currentUser ? $emit('logout') : $emit('login')">{{ currentUser ? `${currentUser.name} · ออกจากระบบ` : 'เข้าสู่ระบบ' }}</button><button class="ap-create" @click="$emit('create')"><Plus :size="17" /> สร้างกิจกรรม</button></div>
     </header>
 
     <main class="activities-main">

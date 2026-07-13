@@ -8,8 +8,13 @@ const emit = defineEmits(['back', 'home', 'select'])
 const draft = ref('')
 const query = ref('')
 const emojiOpen = ref(false)
+const moreOpen = ref(false)
 const sidebarOpen = ref(false)
 const messageArea = ref(null)
+const fileInput = ref(null)
+const imageInput = ref(null)
+const selectedAttachment = ref(null)
+const chatNotice = ref('')
 const conversations = ref([])
 const messages = ref([])
 const activityDetails = ref(null)
@@ -24,7 +29,7 @@ const activityInfo = computed(() => activityDetails.value
   : ['กำลังโหลด...','',''])
 
 function formatMessage(row) {
-  return { id:row.id, from:row.sender === props.currentUser?.name ? 'me' : 'them', text:row.body, time:new Intl.DateTimeFormat('th-TH',{hour:'2-digit',minute:'2-digit'}).format(new Date(row.created_at)) }
+  return { id:row.id, from:row.sender === props.currentUser?.name ? 'me' : 'them', text:row.body, attachment:row.attachment_id ? { id:row.attachment_id,name:row.attachment_name,type:row.attachment_type,size:row.attachment_size } : null, time:new Intl.DateTimeFormat('th-TH',{hour:'2-digit',minute:'2-digit'}).format(new Date(row.created_at)) }
 }
 async function loadChat() {
   loading.value=true; loadError.value=''
@@ -39,10 +44,10 @@ async function loadChat() {
 
 async function send() {
   const text = draft.value.trim()
-  if (!text) return
+  if (!text && !selectedAttachment.value) return
   try {
-    const saved = await messagesApi.send(props.conversationId, text)
-    messages.value.push(formatMessage(saved)); draft.value = ''; emojiOpen.value = false
+    const saved = await messagesApi.send(props.conversationId, text, selectedAttachment.value)
+    messages.value.push(formatMessage(saved)); draft.value = ''; selectedAttachment.value = null; emojiOpen.value = false
     const conversation = conversations.value.find(item => item.id === props.conversationId)
     if (conversation) { conversation.preview=saved.body; conversation.time=formatMessage(saved).time }
   } catch (error) { loadError.value=error.message; return }
@@ -50,6 +55,24 @@ async function send() {
 }
 function addEmoji(emoji) { draft.value += emoji; emojiOpen.value=false }
 function chooseConversation(id) { sidebarOpen.value=false; emit('select',id) }
+function chooseAttachment(kind) { (kind === 'image' ? imageInput.value : fileInput.value)?.click() }
+function readAttachment(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  if (file.size > 5 * 1024 * 1024) { chatNotice.value = 'ไฟล์ต้องมีขนาดไม่เกิน 5 MB'; setTimeout(() => chatNotice.value='',2500); return }
+  const reader = new FileReader()
+  reader.onload = () => { selectedAttachment.value = { name:file.name, type:file.type || 'application/octet-stream', data:String(reader.result).split(',')[1] } }
+  reader.readAsDataURL(file)
+}
+async function openAttachment(attachment) {
+  try {
+    const blob = await messagesApi.downloadAttachment(attachment.id)
+    const url = URL.createObjectURL(blob)
+    window.open(url, '_blank', 'noopener,noreferrer')
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+  } catch (error) { chatNotice.value=error.message; setTimeout(() => chatNotice.value='',2500) }
+}
 onMounted(loadChat)
 </script>
 
@@ -58,7 +81,7 @@ onMounted(loadChat)
     <header class="chat-nav">
       <button class="chat-back" @click="emit('back')"><ArrowLeft :size="19" /> กลับหน้ากิจกรรม</button>
       <button class="chat-brand" @click="emit('home')"><span class="ch-logo"><i></i><i></i><i></i></span><b>KickMate</b><span>Messages</span></button>
-      <div><span><i></i> เชื่อมต่อฐานข้อมูล</span><button><MoreHorizontal /></button></div>
+      <div class="chat-more-wrap"><span><i></i> เชื่อมต่อฐานข้อมูล</span><button @click="moreOpen=!moreOpen"><MoreHorizontal /></button><div v-if="moreOpen" class="chat-more-menu"><button @click="moreOpen=false;loadChat()">โหลดข้อความใหม่</button><button @click="moreOpen=false;emit('back')">ดูรายละเอียดกิจกรรม</button></div></div>
     </header>
 
     <main class="chat-shell">
@@ -91,13 +114,15 @@ onMounted(loadChat)
           <div v-if="!messages.length" class="empty-messages"><MessageCircle/><b>เริ่มบทสนทนาแรกได้เลย</b><p>สอบถามรายละเอียดกิจกรรมกับ {{ current.name }}</p></div>
           <div v-for="(message,index) in messages" :key="index" class="message-row" :class="message.from">
             <span v-if="message.from==='them'" class="mini-chat-avatar" :style="{background:current.color}">{{ current.initial }}</span>
-            <div><p>{{ message.text }}</p><span>{{ message.time }} <CheckCheck v-if="message.from==='me'" /></span></div>
+            <div><p v-if="message.text">{{ message.text }}</p><button v-if="message.attachment" class="chat-attachment" @click="openAttachment(message.attachment)"><Image v-if="message.attachment.type?.startsWith('image/')" /><Paperclip v-else /><span><b>{{ message.attachment.name }}</b><small>{{ Math.ceil(message.attachment.size/1024) }} KB • เปิดไฟล์</small></span></button><span>{{ message.time }} <CheckCheck v-if="message.from==='me'" /></span></div>
           </div>
         </div>
 
         <footer class="message-composer">
-          <div class="attachment-row"><button><Paperclip /> แนบไฟล์</button><button><Image /> รูปภาพ</button></div>
-          <div class="composer-box"><textarea v-model="draft" rows="1" placeholder="พิมพ์ข้อความถึงเพื่อน..." @keydown.enter.exact.prevent="send"></textarea><button class="emoji-button" @click="emojiOpen=!emojiOpen"><Smile /></button><button class="send-button" :disabled="!draft.trim()" @click="send"><Send /></button><Transition name="emoji-pop"><div v-if="emojiOpen" class="emoji-picker"><button v-for="emoji in ['👋','⚽','👍','😊','🔥','💚','🏃','🏀']" :key="emoji" @click="addEmoji(emoji)">{{emoji}}</button></div></Transition></div>
+          <input ref="fileInput" hidden type="file" @change="readAttachment" /><input ref="imageInput" hidden type="file" accept="image/*" @change="readAttachment" />
+          <div class="attachment-row"><button @click="chooseAttachment('file')"><Paperclip /> แนบไฟล์</button><button @click="chooseAttachment('image')"><Image /> รูปภาพ</button></div>
+          <div v-if="selectedAttachment" class="selected-attachment"><Paperclip/><span><b>{{ selectedAttachment.name }}</b><small>พร้อมส่งพร้อมข้อความ</small></span><button @click="selectedAttachment=null"><X/></button></div>
+          <div class="composer-box"><textarea v-model="draft" rows="1" placeholder="พิมพ์ข้อความถึงเพื่อน..." @keydown.enter.exact.prevent="send"></textarea><button class="emoji-button" @click="emojiOpen=!emojiOpen"><Smile /></button><button class="send-button" :disabled="!draft.trim() && !selectedAttachment" @click="send"><Send /></button><Transition name="emoji-pop"><div v-if="emojiOpen" class="emoji-picker"><button v-for="emoji in ['👋','⚽','👍','😊','🔥','💚','🏃','🏀']" :key="emoji" @click="addEmoji(emoji)">{{emoji}}</button></div></Transition></div>
           <small>กด Enter เพื่อส่ง • กรุณาพูดคุยอย่างสุภาพ</small>
         </footer>
       </section>
@@ -111,5 +136,6 @@ onMounted(loadChat)
         <div class="chat-safety"><Sparkles /><p><b>คุยกันอย่างปลอดภัย</b><br>ไม่นัดหมายนอกพื้นที่วิทยาลัยโดยไม่แจ้งผู้ดูแล</p></div>
       </aside>
     </main>
+    <Transition name="toast"><div v-if="chatNotice" class="join-toast">{{ chatNotice }}</div></Transition>
   </div>
 </template>
