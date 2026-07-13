@@ -5,7 +5,7 @@ import ConfirmModal from '../components/ConfirmModal.vue'
 import ReportActivityModal from '../components/ReportActivityModal.vue'
 
 const props = defineProps({ activityId: { type: Number, default: 1 } })
-const emit = defineEmits(['back', 'home', 'edit'])
+const emit = defineEmits(['back', 'home', 'edit', 'message'])
 const joined = ref(false)
 const notice = ref('')
 const showLeaveConfirm = ref(false)
@@ -81,7 +81,7 @@ async function share() {
         </div>
 
         <aside class="detail-aside">
-          <article class="host-card"><span>ผู้สร้างกิจกรรม</span><div><i>{{ activity.host[0] }}</i><div><h3>{{ activity.host }}</h3><p>{{ activity.hostInfo }}</p></div><b><ShieldCheck :size="15" /> ยืนยันแล้ว</b></div><p>“อยากให้ทุกคนได้ออกมาเล่นและรู้จักเพื่อนใหม่ครับ”</p><button><MessageCircle :size="17" /> ส่งข้อความ</button></article>
+          <article class="host-card"><span>ผู้สร้างกิจกรรม</span><div><i>{{ activity.host[0] }}</i><div><h3>{{ activity.host }}</h3><p>{{ activity.hostInfo }}</p></div><b><ShieldCheck :size="15" /> ยืนยันแล้ว</b></div><p>“อยากให้ทุกคนได้ออกมาเล่นและรู้จักเพื่อนใหม่ครับ”</p><button @click="emit('message', activityId)"><MessageCircle :size="17" /> ส่งข้อความ</button></article>
           <article class="join-card"><div><span><Users :size="18" /> สถานะกิจกรรม</span><b v-if="spotsLeft > 0"><i></i> เปิดรับอีก {{ spotsLeft }} คน</b><b v-else class="full">สมาชิกครบแล้ว</b></div><h3>พร้อมไปเล่นด้วยกันไหม?</h3><p>กดเข้าร่วมแล้วอย่าลืมมาตรงเวลานะ</p><button :class="{joined}" :disabled="spotsLeft===0 && !joined" @click="toggleJoin"><Check v-if="joined" :size="19" /><template v-if="joined">เข้าร่วมแล้ว</template><template v-else>ขอเข้าร่วม <ChevronRight :size="18" /></template></button><small v-if="joined"><Check :size="12" /> เพิ่มกิจกรรมไว้ในรายการของคุณแล้ว</small><small v-else>ยกเลิกได้ตลอดก่อนกิจกรรมเริ่ม</small></article>
           <button class="report-button" @click="showReport=true"><Flag :size="14" /> รายงานกิจกรรมนี้</button>
         </aside>
