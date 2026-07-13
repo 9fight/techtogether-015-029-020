@@ -1,15 +1,19 @@
 <script setup>
 import { ArrowLeft, CalendarDays, Check, ChevronRight, Clock3, Flag, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Sparkles, Users, Volleyball } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 import ReportActivityModal from '../components/ReportActivityModal.vue'
+import { activitiesApi, formatThaiDate } from '../api.js'
 
 const props = defineProps({ activityId: { type: Number, default: 1 } })
-const emit = defineEmits(['back', 'home', 'edit', 'message'])
+const emit = defineEmits(['back', 'home', 'edit', 'message', 'notfound'])
 const joined = ref(false)
 const notice = ref('')
 const showLeaveConfirm = ref(false)
 const showReport = ref(false)
+const serverActivity = ref(null)
+const loading = ref(true)
+const loadError = ref('')
 
 const activities = {
   1: { sport:'ฟุตบอล', title:'เย็นนี้ เตะบอลกัน!', place:'โดมอเนกประสงค์', date:'วันนี้ • 13 กรกฎาคม 2569', time:'16:30 – 18:00 น.', joined:4, total:5, level:'เล่นสนุก', host:'นนท์', hostInfo:'ปวช.2 • ช่างยนต์', description:'ชวนมาเตะบอลหลังเลิกเรียนครับ เล่นกันแบบสนุก ๆ ไม่ซีเรียสเรื่องฝีมือ ใครมาคนเดียวก็มาได้เลย ทีมเราเป็นกันเองมาก ขอแค่ตรงเวลาและพร้อมวิ่งไปด้วยกัน!', note:['รองเท้าผ้าใบหรือรองเท้าสตั๊ด','น้ำดื่มส่วนตัว','เสื้อสีเข้มหรือสีขาว'], members:['นนท์','บาส','ฟิล์ม','ต้น'] },
@@ -19,21 +23,21 @@ const activities = {
   5: { sport:'ฟุตบอล', title:'ฟุตบอล 7 คน ทีมช่างยนต์', place:'สนามฟุตบอลใหญ่', date:'16 กรกฎาคม 2569', time:'16:30 – 18:30 น.', joined:10, total:14, level:'ทุกระดับ', host:'โอม', hostInfo:'ปวส.1 • ช่างยนต์', description:'รวมทีมฟุตบอล 7 คน มาแบ่งข้างเล่นกันครับ เปิดรับทุกแผนกและทุกระดับ เน้นรู้จักเพื่อนใหม่', note:['รองเท้าสตั๊ด','เสื้อสีเข้มหรือขาว','น้ำดื่ม'], members:['โอม','อาร์ม','เต้','นัท','วิน','บอส','โจ','แม็กซ์','นนท์','ปาล์ม'] },
   6: { sport:'วิ่ง', title:'Morning run ก่อนเข้าเรียน', place:'ลานหน้าเสาธง', date:'17 กรกฎาคม 2569', time:'06:30 – 07:15 น.', joined:4, total:10, level:'ชิล ๆ', host:'ใบเฟิร์น', hostInfo:'ปวช.3 • การบัญชี', description:'ชวนวิ่งรับอากาศตอนเช้าก่อนเข้าเรียน pace สบาย ๆ ระยะประมาณ 2–3 กิโลเมตร มือใหม่มาได้ค่ะ', note:['รองเท้าวิ่ง','น้ำดื่ม','ชุดสำหรับเปลี่ยน'], members:['ใบเฟิร์น','แก้ม','พีท','ออม'] },
 }
-const fallback = activities[1]
-const activity = computed(() => activities[props.activityId] || fallback)
+const fallback = activities[props.activityId] || activities[1]
+const activity = computed(() => serverActivity.value || fallback)
 const currentCount = computed(() => activity.value.joined + (joined.value ? 1 : 0))
 const spotsLeft = computed(() => activity.value.total - currentCount.value)
 
-function toggleJoin() {
+async function toggleJoin() {
   if (joined.value) { showLeaveConfirm.value = true; return }
-  joined.value = true
-  notice.value = 'เข้าร่วมกิจกรรมสำเร็จ! เจอกันที่สนามนะ'
+  try { await activitiesApi.update(props.activityId, { joined: currentCount.value + 1 }); joined.value = true; notice.value = 'เข้าร่วมกิจกรรมสำเร็จ! เจอกันที่สนามนะ' }
+  catch (error) { notice.value = error.message }
   setTimeout(() => notice.value = '', 2800)
 }
-function leaveActivity() {
+async function leaveActivity() {
   showLeaveConfirm.value = false
-  joined.value = !joined.value
-  notice.value = 'ยกเลิกการเข้าร่วมแล้ว'
+  try { await activitiesApi.update(props.activityId, { joined: Math.max(0,currentCount.value - 1) }); joined.value = false; notice.value = 'ยกเลิกการเข้าร่วมแล้ว' }
+  catch (error) { notice.value = error.message }
   setTimeout(() => notice.value = '', 2800)
 }
 function reportSubmitted() { showReport.value = false; notice.value = 'ส่งรายงานแล้ว ขอบคุณที่ช่วยดูแลชุมชน'; setTimeout(() => notice.value='', 2800) }
@@ -42,6 +46,21 @@ async function share() {
   catch { notice.value = 'พร้อมแชร์กิจกรรมนี้แล้ว' }
   setTimeout(() => notice.value = '', 2400)
 }
+async function loadActivity() {
+  loading.value = true; loadError.value = ''
+  try {
+    const data = await activitiesApi.get(props.activityId)
+    serverActivity.value = {
+      ...data,
+      date: formatThaiDate(data.date, 'long'),
+      hostInfo: data.host_info || 'นักศึกษาวิทยาลัยเทคนิค',
+      note: data.note || ['รองเท้ากีฬา','น้ำดื่มส่วนตัว','ชุดที่เคลื่อนไหวสะดวก'],
+      members: Array.from({ length:data.joined }, (_,i) => i === 0 ? data.host : `สมาชิก ${i+1}`),
+    }
+  } catch (error) { if (error.status === 404) emit('notfound'); else loadError.value = error.message }
+  finally { loading.value = false }
+}
+onMounted(loadActivity)
 </script>
 
 <template>
@@ -52,7 +71,9 @@ async function share() {
       <div><button aria-label="แชร์กิจกรรม" @click="share"><Share2 :size="18" /></button><button aria-label="แก้ไขกิจกรรม" title="แก้ไขกิจกรรม" @click="emit('edit', activityId)"><Pencil :size="18" /></button></div>
     </header>
 
-    <main class="detail-main">
+    <div v-if="loading" class="detail-page-state"><i></i><p>กำลังโหลดรายละเอียดกิจกรรม...</p></div>
+    <div v-else-if="loadError" class="detail-page-state error"><Info /><h2>โหลดข้อมูลไม่สำเร็จ</h2><p>{{ loadError }}</p><button @click="loadActivity">ลองอีกครั้ง</button></div>
+    <main v-else class="detail-main">
       <section class="detail-hero">
         <div class="detail-pattern"></div>
         <div class="detail-breadcrumb"><button @click="emit('back')">กิจกรรม</button><ChevronRight :size="13" /><span>{{ activity.sport }}</span></div>

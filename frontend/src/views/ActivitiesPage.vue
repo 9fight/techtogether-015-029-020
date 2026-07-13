@@ -1,6 +1,7 @@
 <script setup>
 import { ArrowLeft, CalendarDays, Check, ChevronDown, Clock3, MapPin, Plus, Search, SlidersHorizontal, Sparkles, Users, Volleyball, X } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { activitiesApi, formatThaiDate } from '../api.js'
 
 defineEmits(['back', 'create', 'view'])
 
@@ -10,19 +11,27 @@ const activeDay = ref('ทุกวัน')
 const joinedIds = ref([])
 const filterOpen = ref(false)
 const toast = ref('')
+const loading = ref(true)
+const loadError = ref('')
 
 const sports = ['ทั้งหมด', 'ฟุตบอล', 'บาสเกตบอล', 'วิ่ง', 'แบดมินตัน']
 const days = ['ทุกวัน', 'วันนี้', 'พรุ่งนี้', 'สัปดาห์นี้']
-const activities = [
-  { id: 1, sport: 'ฟุตบอล', title: 'เย็นนี้ เตะบอลกัน!', place: 'โดมอเนกประสงค์', day: 'วันนี้', date: '13 ก.ค.', time: '16:30 – 18:00 น.', joined: 4, total: 5, host: 'นนท์', level: 'เล่นสนุก', tone: 'neon' },
-  { id: 2, sport: 'บาสเกตบอล', title: 'ชู้ตบาสหลังเลิกเรียน', place: 'สนามบาส อาคาร 4', day: 'วันนี้', date: '13 ก.ค.', time: '17:00 – 18:30 น.', joined: 6, total: 8, host: 'มิกซ์', level: 'ทุกระดับ', tone: 'lime' },
-  { id: 3, sport: 'วิ่ง', title: 'Easy run ชิล ๆ 3K', place: 'รอบสนามฟุตบอล', day: 'พรุ่งนี้', date: '14 ก.ค.', time: '16:00 – 17:00 น.', joined: 3, total: 6, host: 'เจน', level: 'มือใหม่ได้', tone: 'white' },
-  { id: 4, sport: 'แบดมินตัน', title: 'ตีแบดคู่ หาอีก 2 คน', place: 'โรงยิม อาคารกีฬา', day: 'พรุ่งนี้', date: '14 ก.ค.', time: '15:30 – 17:00 น.', joined: 2, total: 4, host: 'ปอนด์', level: 'พอเล่นได้', tone: 'mint' },
-  { id: 5, sport: 'ฟุตบอล', title: 'ฟุตบอล 7 คน ทีมช่างยนต์', place: 'สนามฟุตบอลใหญ่', day: 'สัปดาห์นี้', date: '16 ก.ค.', time: '16:30 – 18:30 น.', joined: 10, total: 14, host: 'โอม', level: 'ทุกระดับ', tone: 'forest' },
-  { id: 6, sport: 'วิ่ง', title: 'Morning run ก่อนเข้าเรียน', place: 'ลานหน้าเสาธง', day: 'สัปดาห์นี้', date: '17 ก.ค.', time: '06:30 – 07:15 น.', joined: 4, total: 10, host: 'ใบเฟิร์น', level: 'ชิล ๆ', tone: 'yellow' },
-]
+const activities = ref([])
+const tones = { ฟุตบอล:'neon', บาสเกตบอล:'lime', วิ่ง:'white', แบดมินตัน:'mint', วอลเลย์บอล:'yellow' }
+function dayLabel(date) {
+  const target = new Date(`${date}T00:00:00`); const today = new Date(); today.setHours(0,0,0,0)
+  const diff = Math.round((target - today) / 86400000)
+  return diff === 0 ? 'วันนี้' : diff === 1 ? 'พรุ่งนี้' : 'สัปดาห์นี้'
+}
+function normalize(activity) { return { ...activity, day:dayLabel(activity.date), date:formatThaiDate(activity.date), tone:tones[activity.sport] || 'neon' } }
+async function loadActivities() {
+  loading.value = true; loadError.value = ''
+  try { activities.value = (await activitiesApi.list()).map(normalize) }
+  catch (error) { loadError.value = error.message }
+  finally { loading.value = false }
+}
 
-const filtered = computed(() => activities.filter(activity => {
+const filtered = computed(() => activities.value.filter(activity => {
   const keyword = query.value.trim().toLowerCase()
   const matchesQuery = !keyword || [activity.title, activity.place, activity.sport].some(value => value.toLowerCase().includes(keyword))
   const matchesSport = activeSport.value === 'ทั้งหมด' || activity.sport === activeSport.value
@@ -31,8 +40,15 @@ const filtered = computed(() => activities.filter(activity => {
 }))
 
 function resetFilters() { query.value = ''; activeSport.value = 'ทั้งหมด'; activeDay.value = 'ทุกวัน' }
-function join(activity) {
-  if (joinedIds.value.includes(activity.id)) {
+async function join(activity) {
+  const wasJoined = joinedIds.value.includes(activity.id)
+  const nextJoined = Math.max(0, activity.joined + (wasJoined ? -1 : 1))
+  if (!wasJoined && nextJoined > activity.total) return
+  try {
+    await activitiesApi.update(activity.id, { joined: nextJoined })
+    activity.joined = nextJoined
+  } catch (error) { toast.value = error.message; setTimeout(() => toast.value='',2600); return }
+  if (wasJoined) {
     joinedIds.value = joinedIds.value.filter(id => id !== activity.id)
     toast.value = `ยกเลิกการเข้าร่วม “${activity.title}” แล้ว`
   } else {
@@ -41,6 +57,7 @@ function join(activity) {
   }
   setTimeout(() => { toast.value = '' }, 2600)
 }
+onMounted(loadActivities)
 </script>
 
 <template>
@@ -67,13 +84,15 @@ function join(activity) {
       <section class="results">
         <div class="results-heading"><div><span>กิจกรรมที่พบ</span><h2>{{ filtered.length }} กิจกรรมรอคุณอยู่</h2></div><p><i></i> อัปเดตล่าสุดเมื่อสักครู่</p></div>
 
-        <div v-if="filtered.length" class="activity-list">
+        <div v-if="loading" class="activities-loading"><i></i><p>กำลังค้นหากิจกรรมดี ๆ ให้คุณ...</p></div>
+        <div v-else-if="loadError" class="empty-state"><span><X /></span><h3>เชื่อมต่อระบบกิจกรรมไม่ได้</h3><p>{{ loadError }}</p><button @click="loadActivities">ลองอีกครั้ง</button></div>
+        <div v-else-if="filtered.length" class="activity-list">
           <article v-for="activity in filtered" :key="activity.id" class="activity-item" @click="$emit('view', activity.id)">
-            <div class="activity-poster" :class="activity.tone"><span>{{ activity.sport }}</span><Volleyball /><strong>{{ activity.joined + (joinedIds.includes(activity.id) ? 1 : 0) }}/{{ activity.total }}</strong><small>PLAY / CAMPUS</small></div>
+            <div class="activity-poster" :class="activity.tone"><span>{{ activity.sport }}</span><Volleyball /><strong>{{ activity.joined }}/{{ activity.total }}</strong><small>PLAY / CAMPUS</small></div>
             <div class="activity-info">
-              <div class="activity-title-row"><div><span class="status"><i></i> เปิดรับอีก {{ activity.total - activity.joined - (joinedIds.includes(activity.id) ? 1 : 0) }} คน</span><h3>{{ activity.title }}</h3></div><span class="level">{{ activity.level }}</span></div>
+              <div class="activity-title-row"><div><span class="status"><i></i> เปิดรับอีก {{ activity.total - activity.joined }} คน</span><h3>{{ activity.title }}</h3></div><span class="level">{{ activity.level }}</span></div>
               <div class="activity-meta"><span><MapPin :size="17" /> {{ activity.place }}</span><span><CalendarDays :size="17" /> {{ activity.date }}</span><span><Clock3 :size="17" /> {{ activity.time }}</span></div>
-              <div class="activity-bottom"><div class="host"><i>{{ activity.host[0] }}</i><span>สร้างโดย<br><b>{{ activity.host }}</b></span></div><div class="capacity"><span><Users :size="16" /> {{ activity.joined + (joinedIds.includes(activity.id) ? 1 : 0) }}/{{ activity.total }} คน</span><i><b :style="{width:`${(activity.joined+(joinedIds.includes(activity.id)?1:0))/activity.total*100}%`}"></b></i></div><button :class="{joined:joinedIds.includes(activity.id)}" @click.stop="join(activity)"><Check v-if="joinedIds.includes(activity.id)" :size="18" /><Plus v-else :size="18" /> {{ joinedIds.includes(activity.id) ? 'เข้าร่วมแล้ว' : 'เข้าร่วม' }}</button></div>
+              <div class="activity-bottom"><div class="host"><i>{{ activity.host[0] }}</i><span>สร้างโดย<br><b>{{ activity.host }}</b></span></div><div class="capacity"><span><Users :size="16" /> {{ activity.joined }}/{{ activity.total }} คน</span><i><b :style="{width:`${activity.joined/activity.total*100}%`}"></b></i></div><button :class="{joined:joinedIds.includes(activity.id)}" @click.stop="join(activity)"><Check v-if="joinedIds.includes(activity.id)" :size="18" /><Plus v-else :size="18" /> {{ joinedIds.includes(activity.id) ? 'เข้าร่วมแล้ว' : 'เข้าร่วม' }}</button></div>
             </div>
           </article>
         </div>

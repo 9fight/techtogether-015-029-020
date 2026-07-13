@@ -1,10 +1,11 @@
 <script setup>
 import { ArrowLeft, CalendarDays, Check, ChevronRight, Clock3, Info, MapPin, Minus, Plus, ShieldCheck, Sparkles, Trophy, Users, Volleyball, X } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
+import { activitiesApi, activityToForm, formToActivity } from '../api.js'
 
 const props = defineProps({ mode: { type: String, default: 'create' }, activityId: { type: Number, default: 1 } })
-const emit = defineEmits(['back', 'home'])
+const emit = defineEmits(['back', 'home', 'deleted'])
 const isEdit = computed(() => props.mode === 'edit')
 
 const sports = [
@@ -13,13 +14,11 @@ const sports = [
   { name: 'วอลเลย์บอล', emoji: '🏐' }, { name: 'อื่น ๆ', emoji: '✨' },
 ]
 const levels = ['เล่นสนุก', 'มือใหม่ได้', 'พอเล่นเป็น', 'จริงจัง']
-const existingActivities = {
-  1: { sport:'ฟุตบอล', title:'เย็นนี้ เตะบอลกัน!', description:'ชวนมาเตะบอลหลังเลิกเรียนครับ เล่นกันแบบสนุก ๆ ไม่ซีเรียสเรื่องฝีมือ ใครมาคนเดียวก็มาได้เลย', date:'2026-07-13', startTime:'16:30', endTime:'18:00', location:'โดมอเนกประสงค์', total:5, level:'เล่นสนุก', note:'รองเท้าผ้าใบ น้ำดื่ม และชุดกีฬา', approval:false },
-  2: { sport:'บาสเกตบอล', title:'ชู้ตบาสหลังเลิกเรียน', description:'มาแบ่งทีมเล่นบาสกันหลังเลิกเรียน เน้นสนุก ได้เหงื่อ มือใหม่เข้าร่วมได้', date:'2026-07-13', startTime:'17:00', endTime:'18:30', location:'สนามบาส อาคาร 4', total:8, level:'มือใหม่ได้', note:'รองเท้ากีฬาและน้ำดื่ม', approval:false },
-  3: { sport:'วิ่ง', title:'Easy run ชิล ๆ 3K', description:'วิ่ง easy pace ระยะประมาณ 3 กิโลเมตร เหมาะกับคนเพิ่งเริ่ม', date:'2026-07-14', startTime:'16:00', endTime:'17:00', location:'รอบสนามฟุตบอล', total:6, level:'มือใหม่ได้', note:'รองเท้าวิ่ง น้ำดื่ม และผ้าขนหนู', approval:true },
-}
 const blankForm = { sport:'ฟุตบอล', title:'', description:'', date:'', startTime:'', endTime:'', location:'', total:5, level:'เล่นสนุก', note:'', approval:false }
-const form = ref({ ...(isEdit.value ? (existingActivities[props.activityId] || existingActivities[1]) : blankForm) })
+const form = ref({ ...blankForm })
+const existingRecord = ref(null)
+const loadingRecord = ref(isEdit.value)
+const pageError = ref('')
 const errors = ref({})
 const submitting = ref(false)
 const success = ref(false)
@@ -44,11 +43,32 @@ function validate() {
   errors.value = next
   return Object.keys(next).length === 0
 }
-function publish() {
+async function publish() {
   if (!validate()) { document.querySelector('.field-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return }
   submitting.value = true
-  setTimeout(() => { submitting.value = false; success.value = true }, 700)
+  pageError.value = ''
+  try {
+    const payload = formToActivity(form.value, existingRecord.value || {})
+    existingRecord.value = isEdit.value
+      ? await activitiesApi.update(props.activityId, payload)
+      : await activitiesApi.create(payload)
+    success.value = true
+  } catch (error) { pageError.value = error.message }
+  finally { submitting.value = false }
 }
+async function loadActivity() {
+  if (!isEdit.value) return
+  try { existingRecord.value = await activitiesApi.get(props.activityId); form.value = activityToForm(existingRecord.value) }
+  catch (error) { pageError.value = error.message }
+  finally { loadingRecord.value = false }
+}
+async function deleteActivity() {
+  submitting.value = true; pageError.value = ''
+  try { await activitiesApi.remove(props.activityId); showDelete.value = false; emit('deleted') }
+  catch (error) { pageError.value = error.message; showDelete.value = false }
+  finally { submitting.value = false }
+}
+onMounted(loadActivity)
 </script>
 
 <template>
@@ -65,8 +85,10 @@ function publish() {
         <div class="form-progress"><div><strong>{{ progress }}%</strong><span>ความพร้อม<br>ก่อนเผยแพร่</span></div><i><b :style="{ width: `${progress}%` }"></b></i><small v-if="progress < 100">กรอกอีกนิดเดียว กิจกรรมของคุณใกล้พร้อมแล้ว</small><small v-else><Check :size="13" /> ข้อมูลสำคัญครบแล้ว พร้อมเผยแพร่!</small></div>
       </section>
 
-      <div class="create-layout">
+      <div v-if="loadingRecord" class="create-record-loading"><i></i><p>กำลังโหลดข้อมูลกิจกรรม...</p></div>
+      <div v-else class="create-layout">
         <form class="activity-form" novalidate @submit.prevent="publish">
+          <div v-if="pageError" class="create-api-error"><Info /> <span><b>ดำเนินการไม่สำเร็จ</b>{{ pageError }}</span><button type="button" @click="pageError='' "><X /></button></div>
           <section class="form-section">
             <div class="form-section-title"><span>01</span><div><h2>อยากชวนเพื่อนไปทำอะไร?</h2><p>เลือกประเภทและตั้งชื่อให้น่าสนใจ</p></div></div>
             <fieldset class="sport-picker"><legend>ประเภทกิจกรรม</legend><button v-for="sport in sports" :key="sport.name" type="button" :class="{ active: form.sport === sport.name }" @click="form.sport=sport.name"><i>{{ sport.emoji }}</i><span>{{ sport.name }}</span><Check v-if="form.sport===sport.name" :size="15" /></button></fieldset>
@@ -101,6 +123,6 @@ function publish() {
     </main>
 
     <Transition name="success-pop"><div v-if="success" class="success-modal" @click.self="success=false"><div><button aria-label="ปิด" @click="success=false"><X /></button><span><Check /></span><small>{{ isEdit ? 'CHANGES SAVED' : 'ACTIVITY CREATED' }}</small><h2>{{ isEdit ? 'บันทึกการแก้ไข' : 'สร้างกิจกรรม' }}<br>สำเร็จแล้ว!</h2><p v-if="isEdit">ข้อมูลกิจกรรมเป็นปัจจุบันแล้ว<br>สมาชิกจะเห็นรายละเอียดใหม่ทันที</p><p v-else>กิจกรรมของคุณพร้อมให้เพื่อน ๆ<br>ค้นหาและกดเข้าร่วมแล้ว</p><button class="success-primary" @click="emit('back')">{{ isEdit ? 'กลับหน้ารายละเอียด' : 'ดูกิจกรรมทั้งหมด' }} <ChevronRight :size="18" /></button><button class="success-secondary" @click="success=false">แก้ไขข้อมูลต่อ</button></div></div></Transition>
-    <ConfirmModal v-if="showDelete" title="ลบกิจกรรมนี้?" description="กิจกรรมและรายชื่อสมาชิกทั้งหมดจะถูกลบ การดำเนินการนี้ไม่สามารถย้อนกลับได้" confirm-text="ลบกิจกรรม" @close="showDelete=false" @confirm="emit('back')" />
+    <ConfirmModal v-if="showDelete" title="ลบกิจกรรมนี้?" description="กิจกรรมและรายชื่อสมาชิกทั้งหมดจะถูกลบ การดำเนินการนี้ไม่สามารถย้อนกลับได้" confirm-text="ลบกิจกรรม" @close="showDelete=false" @confirm="deleteActivity" />
   </div>
 </template>

@@ -10,7 +10,7 @@ const menuOpen = ref(false)
 const detailMatch = () => window.location.pathname.match(/^\/activities\/(\d+)$/)
 const editMatch = () => window.location.pathname.match(/^\/activities\/(\d+)\/edit$/)
 const messageMatch = () => window.location.pathname.match(/^\/messages\/(\d+)$/)
-const knownActivity = id => Number(id) >= 1 && Number(id) <= 6
+const knownActivity = id => Number.isInteger(Number(id)) && Number(id) > 0
 const pageFromPath = () => {
   if (window.location.pathname === '/') return 'home'
   if (window.location.pathname === '/activities') return 'activities'
@@ -34,6 +34,7 @@ const openCreate = () => { history.pushState({}, '', '/activities/create'); curr
 const openDetail = id => { history.pushState({}, '', `/activities/${id}`); selectedActivityId.value = id; currentPage.value = 'detail'; window.scrollTo(0, 0) }
 const openEdit = id => { history.pushState({}, '', `/activities/${id}/edit`); selectedActivityId.value = id; currentPage.value = 'edit'; window.scrollTo(0, 0) }
 const openChat = id => { history.pushState({}, '', `/messages/${id}`); selectedActivityId.value = id; currentPage.value = 'chat'; window.scrollTo(0, 0) }
+const showNotFound = () => { currentPage.value = 'notfound'; window.scrollTo(0, 0) }
 const goHome = () => { history.pushState({}, '', '/'); currentPage.value = 'home'; window.scrollTo(0, 0) }
 onMounted(() => window.addEventListener('popstate', syncPath))
 onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
@@ -85,8 +86,8 @@ onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
   </div>
   <ActivitiesPage v-else-if="currentPage === 'activities'" @back="goHome" @create="openCreate" @view="openDetail" />
   <CreateActivityPage v-else-if="currentPage === 'create'" mode="create" @back="openActivities" @home="goHome" />
-  <CreateActivityPage v-else-if="currentPage === 'edit'" :key="`edit-${selectedActivityId}`" mode="edit" :activity-id="selectedActivityId" @back="openDetail(selectedActivityId)" @home="goHome" />
-  <ActivityDetailPage v-else-if="currentPage === 'detail'" :activity-id="selectedActivityId" @back="openActivities" @home="goHome" @edit="openEdit" @message="openChat" />
+  <CreateActivityPage v-else-if="currentPage === 'edit'" :key="`edit-${selectedActivityId}`" mode="edit" :activity-id="selectedActivityId" @back="openDetail(selectedActivityId)" @deleted="openActivities" @home="goHome" />
+  <ActivityDetailPage v-else-if="currentPage === 'detail'" :activity-id="selectedActivityId" @back="openActivities" @home="goHome" @edit="openEdit" @message="openChat" @notfound="showNotFound" />
   <ChatPage v-else-if="currentPage === 'chat'" :key="`chat-${selectedActivityId}`" :conversation-id="selectedActivityId" @back="openDetail(selectedActivityId)" @home="goHome" @select="openChat" />
   <NotFoundPage v-else @home="goHome" @activities="openActivities" />
 </template>
