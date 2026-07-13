@@ -11,6 +11,13 @@ const databaseUrl = process.env.DATABASE_URL || 'postgresql://postgres:postgres@
 const jwtSecret = process.env.JWT_SECRET || 'kickmate-development-secret-change-in-production'
 const jwtExpiresInSeconds = Number(process.env.JWT_EXPIRES_IN_SECONDS) || 60 * 60 * 24 * 7
 const scrypt = promisify(scryptCallback)
+const allowedEmailDomains = new Set(['gmail.com', 'loeitech.ac.th'])
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const studentIdPattern = /^[A-Za-z0-9-]{4,20}$/
+
+function isAllowedEmail(email) {
+  return emailPattern.test(email) && allowedEmailDomains.has(email.split('@').at(-1))
+}
 
 const pool = new Pool({
   connectionString: databaseUrl,
@@ -205,10 +212,12 @@ app.post('/api/auth/register', asyncHandler(async (request, response) => {
   const password = typeof request.body.password === 'string' ? request.body.password : ''
   const errors = []
 
-  if (name.length < 2) errors.push('กรุณากรอกชื่ออย่างน้อย 2 ตัวอักษร')
-  if (!/^[A-Za-z0-9-]{4,20}$/.test(studentId)) errors.push('รหัสนักศึกษาต้องมี 4-20 ตัว และใช้ตัวอักษร ตัวเลข หรือขีดกลาง')
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('รูปแบบอีเมลไม่ถูกต้อง')
-  if (password.length < 8) errors.push('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร')
+  if (name.length < 2 || name.length > 50) errors.push('ชื่อต้องมีความยาว 2-50 ตัวอักษร')
+  if (!studentIdPattern.test(studentId)) errors.push('รหัสนักศึกษาต้องมี 4-20 ตัว และใช้ตัวอักษร ตัวเลข หรือขีดกลาง')
+  if (!isAllowedEmail(email)) errors.push('กรุณาใช้อีเมล @gmail.com หรือ @loeitech.ac.th')
+  if (password.length < 8 || password.length > 72) errors.push('รหัสผ่านต้องมีความยาว 8-72 ตัวอักษร')
+  else if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) errors.push('รหัสผ่านต้องมีตัวอักษรและตัวเลขอย่างน้อยอย่างละ 1 ตัว')
+  if (/\s/.test(password)) errors.push('รหัสผ่านต้องไม่มีช่องว่าง')
   if (errors.length) return response.status(400).json({ errors })
 
   const existing = await pool.query('SELECT email, student_id FROM users WHERE email = $1 OR student_id = $2', [email, studentId])
@@ -231,6 +240,15 @@ app.post('/api/auth/login', asyncHandler(async (request, response) => {
   const identifier = typeof request.body.identifier === 'string' ? request.body.identifier.trim().toLowerCase() : ''
   const password = typeof request.body.password === 'string' ? request.body.password : ''
   if (!identifier || !password) return response.status(400).json({ error: 'กรุณากรอกอีเมล/รหัสนักศึกษา และรหัสผ่าน' })
+  if (identifier.includes('@') && !isAllowedEmail(identifier)) {
+    return response.status(400).json({ error: 'กรุณาใช้อีเมล @gmail.com หรือ @loeitech.ac.th' })
+  }
+  if (!identifier.includes('@') && !studentIdPattern.test(identifier)) {
+    return response.status(400).json({ error: 'รูปแบบรหัสนักศึกษาไม่ถูกต้อง' })
+  }
+  if (password.length < 8 || password.length > 72) {
+    return response.status(400).json({ error: 'รหัสผ่านต้องมีความยาว 8-72 ตัวอักษร' })
+  }
 
   const result = await pool.query(
     'SELECT * FROM users WHERE LOWER(email) = $1 OR LOWER(student_id) = $1 LIMIT 1',
