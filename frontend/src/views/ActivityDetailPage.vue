@@ -8,6 +8,7 @@ import { activitiesApi, formatThaiDate } from '../api.js'
 const props = defineProps({ activityId: { type: Number, default: 1 }, currentUser: { type: Object, default: null } })
 const emit = defineEmits(['back', 'home', 'edit', 'message', 'notfound', 'login'])
 const joined = ref(false)
+const membershipStatus = ref(null)
 const notice = ref('')
 const showLeaveConfirm = ref(false)
 const showReport = ref(false)
@@ -26,9 +27,14 @@ async function toggleJoin() {
   if (joined.value) { showLeaveConfirm.value = true; return }
   try {
     const result = await activitiesApi.join(props.activityId)
-    serverActivity.value.joined = result.activity.joined
-    serverActivity.value.members.push(props.currentUser.name)
-    joined.value = true; notice.value = 'เข้าร่วมกิจกรรมสำเร็จ! เจอกันที่สนามนะ'
+    membershipStatus.value = result.status
+    if (result.status === 'pending') {
+      notice.value = 'ส่งคำขอแล้ว กรุณารอผู้สร้างกิจกรรมอนุมัติ'
+    } else {
+      serverActivity.value.joined = result.activity.joined
+      serverActivity.value.members.push(props.currentUser.name)
+      joined.value = true; notice.value = 'เข้าร่วมกิจกรรมสำเร็จ! เจอกันที่สนามนะ'
+    }
   }
   catch (error) { notice.value = error.message }
   setTimeout(() => notice.value = '', 2800)
@@ -40,11 +46,17 @@ async function leaveActivity() {
     serverActivity.value.joined = result.joined
     serverActivity.value.members = serverActivity.value.members.filter(name => name !== props.currentUser.name)
     joined.value = false; notice.value = 'ยกเลิกการเข้าร่วมแล้ว'
+    membershipStatus.value = null
   }
   catch (error) { notice.value = error.message }
   setTimeout(() => notice.value = '', 2800)
 }
 function reportSubmitted() { showReport.value = false; notice.value = 'ส่งรายงานแล้ว ขอบคุณที่ช่วยดูแลชุมชน'; setTimeout(() => notice.value='', 2800) }
+function openReport() { if (!props.currentUser) { emit('login'); return }; showReport.value = true }
+function openDirections() {
+  const query = encodeURIComponent(`${activity.value.place} วิทยาลัยเทคนิคเลย`)
+  window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank', 'noopener,noreferrer')
+}
 async function share() {
   try { await navigator.clipboard.writeText(window.location.href); notice.value = 'คัดลอกลิงก์กิจกรรมแล้ว' }
   catch { notice.value = 'พร้อมแชร์กิจกรรมนี้แล้ว' }
@@ -53,7 +65,11 @@ async function share() {
 async function loadActivity() {
   loading.value = true; loadError.value = ''
   try {
-    const [data, participants] = await Promise.all([activitiesApi.get(props.activityId), activitiesApi.participants(props.activityId)])
+    const [data, participants, membership] = await Promise.all([
+      activitiesApi.get(props.activityId),
+      activitiesApi.participants(props.activityId),
+      props.currentUser ? activitiesApi.membership(props.activityId) : Promise.resolve({ membership:null }),
+    ])
     serverActivity.value = {
       ...data,
       date: formatThaiDate(data.date, 'long'),
@@ -62,6 +78,7 @@ async function loadActivity() {
       members: participants.map(person => person.display_name),
     }
     joined.value = Boolean(props.currentUser && participants.some(person => person.display_name === props.currentUser.name))
+    membershipStatus.value = membership.membership?.status || null
   } catch (error) { if (error.status === 404) emit('notfound'); else loadError.value = error.message }
   finally { loading.value = false }
 }
@@ -99,7 +116,7 @@ onMounted(loadActivity)
         <div class="detail-content">
           <section class="detail-section"><div class="detail-section-title"><span>01</span><h2>รายละเอียดกิจกรรม</h2></div><p class="description">{{ activity.description }}</p><div class="friendly-note"><Sparkles /><p><b>บรรยากาศเป็นกันเอง</b><br>มาคนเดียวได้ ไม่ต้องมีทีม และไม่จำเป็นต้องเก่ง</p></div></section>
 
-          <section class="detail-section"><div class="detail-section-title"><span>02</span><h2>สถานที่นัดพบ</h2></div><div class="location-card"><div class="map-visual"><i></i><i></i><i></i><span><MapPin /></span><small>COLLEGE<br>CAMPUS</small></div><div><span>จุดนัดพบ</span><h3>{{ activity.place }}</h3><p>เจอกันบริเวณทางเข้าด้านหน้า ก่อนเวลาเริ่มประมาณ 10 นาที</p><button><MapPin :size="16" /> ดูเส้นทาง</button></div></div></section>
+          <section class="detail-section"><div class="detail-section-title"><span>02</span><h2>สถานที่นัดพบ</h2></div><div class="location-card"><div class="map-visual"><i></i><i></i><i></i><span><MapPin /></span><small>COLLEGE<br>CAMPUS</small></div><div><span>จุดนัดพบ</span><h3>{{ activity.place }}</h3><p>เจอกันบริเวณทางเข้าด้านหน้า ก่อนเวลาเริ่มประมาณ 10 นาที</p><button @click="openDirections"><MapPin :size="16" /> ดูเส้นทางใน Google Maps</button></div></div></section>
 
           <section class="detail-section"><div class="detail-section-title"><span>03</span><h2>สิ่งที่ควรเตรียม</h2></div><div class="prepare-list"><span v-for="(item,index) in activity.note" :key="item"><i><Check /></i><b>{{ item }}</b><small>0{{ index+1 }}</small></span></div></section>
 
@@ -108,15 +125,15 @@ onMounted(loadActivity)
 
         <aside class="detail-aside">
           <article class="host-card"><span>ผู้สร้างกิจกรรม</span><div><i>{{ activity.host[0] }}</i><div><h3>{{ activity.host }}</h3><p>{{ activity.hostInfo }}</p></div><b><ShieldCheck :size="15" /> ยืนยันแล้ว</b></div><p>“อยากให้ทุกคนได้ออกมาเล่นและรู้จักเพื่อนใหม่ครับ”</p><button @click="emit('message', activityId)"><MessageCircle :size="17" /> ส่งข้อความ</button></article>
-          <article class="join-card"><div><span><Users :size="18" /> สถานะกิจกรรม</span><b v-if="spotsLeft > 0"><i></i> เปิดรับอีก {{ spotsLeft }} คน</b><b v-else class="full">สมาชิกครบแล้ว</b></div><h3>พร้อมไปเล่นด้วยกันไหม?</h3><p>กดเข้าร่วมแล้วอย่าลืมมาตรงเวลานะ</p><button :class="{joined}" :disabled="spotsLeft===0 && !joined" @click="toggleJoin"><Check v-if="joined" :size="19" /><template v-if="joined">เข้าร่วมแล้ว</template><template v-else>ขอเข้าร่วม <ChevronRight :size="18" /></template></button><small v-if="joined"><Check :size="12" /> เพิ่มกิจกรรมไว้ในรายการของคุณแล้ว</small><small v-else>ยกเลิกได้ตลอดก่อนกิจกรรมเริ่ม</small></article>
-          <button class="report-button" @click="showReport=true"><Flag :size="14" /> รายงานกิจกรรมนี้</button>
+          <article class="join-card"><div><span><Users :size="18" /> สถานะกิจกรรม</span><b v-if="spotsLeft > 0"><i></i> เปิดรับอีก {{ spotsLeft }} คน</b><b v-else class="full">สมาชิกครบแล้ว</b></div><h3>พร้อมไปเล่นด้วยกันไหม?</h3><p>{{ activity.approval ? 'กิจกรรมนี้ต้องรอผู้สร้างอนุมัติก่อนเข้าร่วม' : 'กดเข้าร่วมแล้วอย่าลืมมาตรงเวลานะ' }}</p><button :class="{joined}" :disabled="(spotsLeft===0 && !joined) || membershipStatus==='pending'" @click="toggleJoin"><Check v-if="joined" :size="19" /><template v-if="membershipStatus==='pending'">รอการอนุมัติ</template><template v-else-if="joined">เข้าร่วมแล้ว</template><template v-else>ขอเข้าร่วม <ChevronRight :size="18" /></template></button><small v-if="joined"><Check :size="12" /> เพิ่มกิจกรรมไว้ในรายการของคุณแล้ว</small><small v-else-if="membershipStatus==='pending'">ผู้สร้างกิจกรรมได้รับคำขอแล้ว</small><small v-else>ยกเลิกได้ตลอดก่อนกิจกรรมเริ่ม</small></article>
+          <button class="report-button" @click="openReport"><Flag :size="14" /> รายงานกิจกรรมนี้</button>
         </aside>
       </div>
     </main>
 
-    <div class="mobile-join"><div><span>เหลือ {{ spotsLeft }} ที่</span><b>{{ currentCount }}/{{ activity.total }} คน</b></div><button :class="{joined}" @click="toggleJoin"><Check v-if="joined" :size="18" /> {{ joined ? 'เข้าร่วมแล้ว' : 'ขอเข้าร่วม' }}</button></div>
+    <div class="mobile-join"><div><span>เหลือ {{ spotsLeft }} ที่</span><b>{{ currentCount }}/{{ activity.total }} คน</b></div><button :class="{joined}" :disabled="membershipStatus==='pending'" @click="toggleJoin"><Check v-if="joined" :size="18" /> {{ membershipStatus==='pending' ? 'รออนุมัติ' : joined ? 'เข้าร่วมแล้ว' : 'ขอเข้าร่วม' }}</button></div>
     <Transition name="toast"><div v-if="notice" class="detail-toast"><span><Check :size="17" /></span>{{ notice }}</div></Transition>
     <ConfirmModal v-if="showLeaveConfirm" title="ยกเลิกการเข้าร่วม?" description="ที่ว่างของคุณจะถูกเปิดให้เพื่อนคนอื่นทันที คุณสามารถกลับมาเข้าร่วมใหม่ได้หากยังมีที่ว่าง" confirm-text="ยืนยันการยกเลิก" @close="showLeaveConfirm=false" @confirm="leaveActivity" />
-    <ReportActivityModal v-if="showReport" :activity-title="activity.title" @close="showReport=false" @submitted="reportSubmitted" />
+    <ReportActivityModal v-if="showReport" :activity-id="activityId" :activity-title="activity.title" @close="showReport=false" @submitted="reportSubmitted" />
   </div>
 </template>

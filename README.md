@@ -9,7 +9,7 @@ docker compose up --build
 ```
 
 - Frontend: http://localhost:5173
-- Backend: http://localhost:3000/api/health
+- Backend: http://localhost:3001/api/health
 - PostgreSQL: localhost:5432
 
 ## Activities CRUD API
@@ -24,13 +24,22 @@ docker compose up --build
 | `GET` | `/api/activities/:id/participants` | อ่านรายชื่อผู้เข้าร่วม |
 | `POST` | `/api/activities/:id/participants` | เข้าร่วมกิจกรรม |
 | `DELETE` | `/api/activities/:id/participants/me` | ยกเลิกการเข้าร่วมของผู้ใช้ปัจจุบัน |
+| `GET` | `/api/activities/:id/membership` | อ่านสถานะการเข้าร่วมของผู้ใช้ปัจจุบัน |
+| `GET` | `/api/my/activities` | กิจกรรมที่สร้างและกิจกรรมที่เข้าร่วม |
+| `GET` | `/api/my/join-requests` | คำขอเข้าร่วมที่รอผู้สร้างอนุมัติ |
+| `PATCH` | `/api/activities/:id/join-requests/:requestId` | อนุมัติหรือปฏิเสธคำขอ |
+| `POST` | `/api/activities/:id/reports` | บันทึกรายงานกิจกรรม |
 | `GET` | `/api/conversations` | อ่านรายการบทสนทนา |
 | `GET` | `/api/activities/:id/messages` | อ่านข้อความของกิจกรรม |
-| `POST` | `/api/activities/:id/messages` | ส่งข้อความ |
+| `POST` | `/api/activities/:id/messages` | ส่งข้อความและไฟล์แนบขนาดไม่เกิน 5 MB |
+| `GET` | `/api/message-attachments/:id` | เปิดไฟล์แนบจากฐานข้อมูล |
+| `GET` | `/api/notifications` | อ่านการแจ้งเตือนของผู้ใช้ |
+| `PATCH` | `/api/notifications/:id/read` | อ่านการแจ้งเตือนหนึ่งรายการ |
+| `POST` | `/api/notifications/read-all` | อ่านการแจ้งเตือนทั้งหมด |
 
-Frontend ใช้ `VITE_API_URL` สำหรับกำหนด Backend URL โดย Docker Compose ตั้งค่าเป็น `http://localhost:3000` ไว้แล้ว
+Frontend ใช้ `VITE_API_URL` สำหรับกำหนด Backend URL โดย Docker Compose ตั้งค่าเป็น `http://localhost:3001` ไว้แล้ว เพื่อไม่ชนกับ service อื่นที่ใช้ port 3000
 
-ข้อมูลกิจกรรม ผู้เข้าร่วม และข้อความทั้งหมดจัดเก็บใน PostgreSQL ไม่มีรายการ Mock ฝั่ง Frontend
+ข้อมูลกิจกรรม ผู้เข้าร่วม คำขออนุมัติ รายงาน ข้อความ ไฟล์แนบ และการแจ้งเตือนทั้งหมดจัดเก็บใน PostgreSQL ส่วนร่างฟอร์มกิจกรรมบันทึกอัตโนมัติใน Local Storage ของเบราว์เซอร์
 
 ## Authentication API (JWT)
 

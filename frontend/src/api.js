@@ -45,12 +45,28 @@ export const activitiesApi = {
   participants: id => request(`/api/activities/${id}/participants`),
   join: id => request(`/api/activities/${id}/participants`, { method: 'POST', body: JSON.stringify({}) }),
   leave: id => request(`/api/activities/${id}/participants/me`, { method: 'DELETE' }),
+  membership: id => request(`/api/activities/${id}/membership`),
+  myActivities: () => request('/api/my/activities'),
+  joinRequests: () => request('/api/my/join-requests'),
+  reviewRequest: (activityId, requestId, action) => request(`/api/activities/${activityId}/join-requests/${requestId}`, { method: 'PATCH', body: JSON.stringify({ action }) }),
+  report: (id, report) => request(`/api/activities/${id}/reports`, { method: 'POST', body: JSON.stringify(report) }),
 }
 
 export const messagesApi = {
   conversations: () => request('/api/conversations'),
   list: activityId => request(`/api/activities/${activityId}/messages`),
-  send: (activityId, body) => request(`/api/activities/${activityId}/messages`, { method: 'POST', body: JSON.stringify({ body }) }),
+  send: (activityId, body, attachment = null) => request(`/api/activities/${activityId}/messages`, { method: 'POST', body: JSON.stringify({ body, attachment }) }),
+  downloadAttachment: async id => {
+    const response = await fetch(`${API_URL}/api/message-attachments/${id}`, { headers: { Authorization: `Bearer ${authToken.get()}` } })
+    if (!response.ok) throw new Error('ดาวน์โหลดไฟล์ไม่สำเร็จ')
+    return response.blob()
+  },
+}
+
+export const notificationsApi = {
+  list: () => request('/api/notifications'),
+  read: id => request(`/api/notifications/${id}/read`, { method: 'PATCH', body: JSON.stringify({}) }),
+  readAll: () => request('/api/notifications/read-all', { method: 'POST', body: JSON.stringify({}) }),
 }
 
 export function formToActivity(form, existing = {}) {
