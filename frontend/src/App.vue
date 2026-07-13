@@ -3,18 +3,33 @@ import { ArrowRight, CalendarDays, Clock3, Menu, Plus, Sparkles, Users, Volleyba
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import ActivitiesPage from './views/ActivitiesPage.vue'
 import CreateActivityPage from './views/CreateActivityPage.vue'
+import ActivityDetailPage from './views/ActivityDetailPage.vue'
+import NotFoundPage from './views/NotFoundPage.vue'
 const menuOpen = ref(false)
-const pageFromPath = () => window.location.pathname === '/activities/create' ? 'create' : window.location.pathname === '/activities' ? 'activities' : 'home'
+const detailMatch = () => window.location.pathname.match(/^\/activities\/(\d+)$/)
+const editMatch = () => window.location.pathname.match(/^\/activities\/(\d+)\/edit$/)
+const knownActivity = id => Number(id) >= 1 && Number(id) <= 6
+const pageFromPath = () => {
+  if (window.location.pathname === '/') return 'home'
+  if (window.location.pathname === '/activities') return 'activities'
+  if (window.location.pathname === '/activities/create') return 'create'
+  if (editMatch()) return knownActivity(editMatch()[1]) ? 'edit' : 'notfound'
+  if (detailMatch()) return knownActivity(detailMatch()[1]) ? 'detail' : 'notfound'
+  return 'notfound'
+}
 const currentPage = ref(pageFromPath())
+const selectedActivityId = ref(Number(editMatch()?.[1] || detailMatch()?.[1] || 1))
 const activities = [
   { sport:'ฟุตบอล', place:'โดมอเนกประสงค์', day:'วันนี้', time:'16:30 – 18:00 น.', joined:4, total:5, host:'นนท์ ปวช.2', tone:'lime' },
   { sport:'บาสเกตบอล', place:'สนามบาส อาคาร 4', day:'พรุ่งนี้', time:'17:00 – 18:30 น.', joined:6, total:8, host:'มิกซ์ ปวส.1', tone:'mint' },
   { sport:'วิ่งออกกำลัง', place:'รอบสนามฟุตบอล', day:'ศุกร์นี้', time:'16:00 – 17:00 น.', joined:3, total:6, host:'เจน ปวช.3', tone:'sun' },
 ]
 const ticker = ['ฟุตบอลเย็นนี้', 'ขาดอีก 1 คน', 'โดมอเนกประสงค์', '16:30 – 18:00', 'เพื่อนใหม่รออยู่']
-const syncPath = () => { currentPage.value = pageFromPath() }
+const syncPath = () => { currentPage.value = pageFromPath(); selectedActivityId.value = Number(editMatch()?.[1] || detailMatch()?.[1] || 1) }
 const openActivities = () => { history.pushState({}, '', '/activities'); currentPage.value = 'activities'; window.scrollTo(0, 0) }
 const openCreate = () => { history.pushState({}, '', '/activities/create'); currentPage.value = 'create'; window.scrollTo(0, 0) }
+const openDetail = id => { history.pushState({}, '', `/activities/${id}`); selectedActivityId.value = id; currentPage.value = 'detail'; window.scrollTo(0, 0) }
+const openEdit = id => { history.pushState({}, '', `/activities/${id}/edit`); selectedActivityId.value = id; currentPage.value = 'edit'; window.scrollTo(0, 0) }
 const goHome = () => { history.pushState({}, '', '/'); currentPage.value = 'home'; window.scrollTo(0, 0) }
 onMounted(() => window.addEventListener('popstate', syncPath))
 onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
@@ -64,6 +79,9 @@ onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
 
     <footer id="about" class="footer"><div class="footer-cta"><div><span>พร้อมออกไปเล่นหรือยัง?</span><h2>กิจกรรมดี ๆ เริ่มที่คำว่า “ไปกัน”</h2></div><button @click="openCreate">สร้างกิจกรรมแรกของคุณ <ArrowRight :size="19"/></button></div><div class="footer-bottom"><a class="brand" href="#"><span class="logo"><i></i><i></i><i></i></span><b>KickMate</b></a><p>โปรเจกต์สำหรับนักศึกษาวิทยาลัยเทคนิค • 2026</p><p>Make friends, make a move.</p></div></footer>
   </div>
-  <ActivitiesPage v-else-if="currentPage === 'activities'" @back="goHome" @create="openCreate" />
-  <CreateActivityPage v-else @back="openActivities" @home="goHome" />
+  <ActivitiesPage v-else-if="currentPage === 'activities'" @back="goHome" @create="openCreate" @view="openDetail" />
+  <CreateActivityPage v-else-if="currentPage === 'create'" mode="create" @back="openActivities" @home="goHome" />
+  <CreateActivityPage v-else-if="currentPage === 'edit'" :key="`edit-${selectedActivityId}`" mode="edit" :activity-id="selectedActivityId" @back="openDetail(selectedActivityId)" @home="goHome" />
+  <ActivityDetailPage v-else-if="currentPage === 'detail'" :activity-id="selectedActivityId" @back="openActivities" @home="goHome" @edit="openEdit" />
+  <NotFoundPage v-else @home="goHome" @activities="openActivities" />
 </template>

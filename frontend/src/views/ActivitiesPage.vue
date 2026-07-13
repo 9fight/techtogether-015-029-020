@@ -2,7 +2,7 @@
 import { ArrowLeft, CalendarDays, Check, ChevronDown, Clock3, MapPin, Plus, Search, SlidersHorizontal, Sparkles, Users, Volleyball, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
 
-defineEmits(['back', 'create'])
+defineEmits(['back', 'create', 'view'])
 
 const query = ref('')
 const activeSport = ref('ทั้งหมด')
@@ -68,12 +68,12 @@ function join(activity) {
         <div class="results-heading"><div><span>กิจกรรมที่พบ</span><h2>{{ filtered.length }} กิจกรรมรอคุณอยู่</h2></div><p><i></i> อัปเดตล่าสุดเมื่อสักครู่</p></div>
 
         <div v-if="filtered.length" class="activity-list">
-          <article v-for="activity in filtered" :key="activity.id" class="activity-item">
+          <article v-for="activity in filtered" :key="activity.id" class="activity-item" @click="$emit('view', activity.id)">
             <div class="activity-poster" :class="activity.tone"><span>{{ activity.sport }}</span><Volleyball /><strong>{{ activity.joined + (joinedIds.includes(activity.id) ? 1 : 0) }}/{{ activity.total }}</strong><small>PLAY / CAMPUS</small></div>
             <div class="activity-info">
               <div class="activity-title-row"><div><span class="status"><i></i> เปิดรับอีก {{ activity.total - activity.joined - (joinedIds.includes(activity.id) ? 1 : 0) }} คน</span><h3>{{ activity.title }}</h3></div><span class="level">{{ activity.level }}</span></div>
               <div class="activity-meta"><span><MapPin :size="17" /> {{ activity.place }}</span><span><CalendarDays :size="17" /> {{ activity.date }}</span><span><Clock3 :size="17" /> {{ activity.time }}</span></div>
-              <div class="activity-bottom"><div class="host"><i>{{ activity.host[0] }}</i><span>สร้างโดย<br><b>{{ activity.host }}</b></span></div><div class="capacity"><span><Users :size="16" /> {{ activity.joined + (joinedIds.includes(activity.id) ? 1 : 0) }}/{{ activity.total }} คน</span><i><b :style="{width:`${(activity.joined+(joinedIds.includes(activity.id)?1:0))/activity.total*100}%`}"></b></i></div><button :class="{joined:joinedIds.includes(activity.id)}" @click="join(activity)"><Check v-if="joinedIds.includes(activity.id)" :size="18" /><Plus v-else :size="18" /> {{ joinedIds.includes(activity.id) ? 'เข้าร่วมแล้ว' : 'เข้าร่วม' }}</button></div>
+              <div class="activity-bottom"><div class="host"><i>{{ activity.host[0] }}</i><span>สร้างโดย<br><b>{{ activity.host }}</b></span></div><div class="capacity"><span><Users :size="16" /> {{ activity.joined + (joinedIds.includes(activity.id) ? 1 : 0) }}/{{ activity.total }} คน</span><i><b :style="{width:`${(activity.joined+(joinedIds.includes(activity.id)?1:0))/activity.total*100}%`}"></b></i></div><button :class="{joined:joinedIds.includes(activity.id)}" @click.stop="join(activity)"><Check v-if="joinedIds.includes(activity.id)" :size="18" /><Plus v-else :size="18" /> {{ joinedIds.includes(activity.id) ? 'เข้าร่วมแล้ว' : 'เข้าร่วม' }}</button></div>
             </div>
           </article>
         </div>

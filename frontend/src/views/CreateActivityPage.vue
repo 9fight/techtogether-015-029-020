@@ -1,8 +1,11 @@
 <script setup>
 import { ArrowLeft, CalendarDays, Check, ChevronRight, Clock3, Info, MapPin, Minus, Plus, ShieldCheck, Sparkles, Trophy, Users, Volleyball, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
+import ConfirmModal from '../components/ConfirmModal.vue'
 
+const props = defineProps({ mode: { type: String, default: 'create' }, activityId: { type: Number, default: 1 } })
 const emit = defineEmits(['back', 'home'])
+const isEdit = computed(() => props.mode === 'edit')
 
 const sports = [
   { name: 'ฟุตบอล', emoji: '⚽' }, { name: 'บาสเกตบอล', emoji: '🏀' },
@@ -10,10 +13,17 @@ const sports = [
   { name: 'วอลเลย์บอล', emoji: '🏐' }, { name: 'อื่น ๆ', emoji: '✨' },
 ]
 const levels = ['เล่นสนุก', 'มือใหม่ได้', 'พอเล่นเป็น', 'จริงจัง']
-const form = ref({ sport: 'ฟุตบอล', title: '', description: '', date: '', startTime: '', endTime: '', location: '', total: 5, level: 'เล่นสนุก', note: '', approval: false })
+const existingActivities = {
+  1: { sport:'ฟุตบอล', title:'เย็นนี้ เตะบอลกัน!', description:'ชวนมาเตะบอลหลังเลิกเรียนครับ เล่นกันแบบสนุก ๆ ไม่ซีเรียสเรื่องฝีมือ ใครมาคนเดียวก็มาได้เลย', date:'2026-07-13', startTime:'16:30', endTime:'18:00', location:'โดมอเนกประสงค์', total:5, level:'เล่นสนุก', note:'รองเท้าผ้าใบ น้ำดื่ม และชุดกีฬา', approval:false },
+  2: { sport:'บาสเกตบอล', title:'ชู้ตบาสหลังเลิกเรียน', description:'มาแบ่งทีมเล่นบาสกันหลังเลิกเรียน เน้นสนุก ได้เหงื่อ มือใหม่เข้าร่วมได้', date:'2026-07-13', startTime:'17:00', endTime:'18:30', location:'สนามบาส อาคาร 4', total:8, level:'มือใหม่ได้', note:'รองเท้ากีฬาและน้ำดื่ม', approval:false },
+  3: { sport:'วิ่ง', title:'Easy run ชิล ๆ 3K', description:'วิ่ง easy pace ระยะประมาณ 3 กิโลเมตร เหมาะกับคนเพิ่งเริ่ม', date:'2026-07-14', startTime:'16:00', endTime:'17:00', location:'รอบสนามฟุตบอล', total:6, level:'มือใหม่ได้', note:'รองเท้าวิ่ง น้ำดื่ม และผ้าขนหนู', approval:true },
+}
+const blankForm = { sport:'ฟุตบอล', title:'', description:'', date:'', startTime:'', endTime:'', location:'', total:5, level:'เล่นสนุก', note:'', approval:false }
+const form = ref({ ...(isEdit.value ? (existingActivities[props.activityId] || existingActivities[1]) : blankForm) })
 const errors = ref({})
 const submitting = ref(false)
 const success = ref(false)
+const showDelete = ref(false)
 
 const requiredFields = computed(() => [form.value.sport, form.value.title, form.value.date, form.value.startTime, form.value.endTime, form.value.location])
 const progress = computed(() => Math.round(requiredFields.value.filter(Boolean).length / requiredFields.value.length * 100))
@@ -44,14 +54,14 @@ function publish() {
 <template>
   <div class="create-page">
     <header class="create-nav">
-      <button class="create-back" @click="emit('back')"><ArrowLeft :size="19" /> กลับไปหน้ากิจกรรม</button>
+      <button class="create-back" @click="emit('back')"><ArrowLeft :size="19" /> {{ isEdit ? 'กลับไปหน้ารายละเอียด' : 'กลับไปหน้ากิจกรรม' }}</button>
       <button class="create-brand" @click="emit('home')"><span class="cp-logo"><i></i><i></i><i></i></span><b>KickMate</b></button>
       <div class="save-state"><i></i> บันทึกร่างอัตโนมัติ</div>
     </header>
 
     <main class="create-main">
       <section class="create-heading">
-        <div><span><Sparkles :size="14" /> CREATE AN ACTIVITY</span><h1>สร้างนัด<br><em>แล้วไปเล่นกัน!</em></h1><p>ใช้เวลาไม่ถึง 2 นาที บอกข้อมูลสำคัญให้ครบ<br>แล้วรอเพื่อนใหม่เข้าร่วมได้เลย</p></div>
+        <div><span><Sparkles :size="14" /> {{ isEdit ? 'EDIT ACTIVITY' : 'CREATE AN ACTIVITY' }}</span><h1>{{ isEdit ? 'แก้ไขนัด' : 'สร้างนัด' }}<br><em>{{ isEdit ? 'ให้ข้อมูลตรงใจ!' : 'แล้วไปเล่นกัน!' }}</em></h1><p v-if="isEdit">ตรวจสอบและอัปเดตข้อมูลให้เพื่อนเข้าใจตรงกัน<br>การเปลี่ยนแปลงจะแจ้งให้สมาชิกทราบ</p><p v-else>ใช้เวลาไม่ถึง 2 นาที บอกข้อมูลสำคัญให้ครบ<br>แล้วรอเพื่อนใหม่เข้าร่วมได้เลย</p></div>
         <div class="form-progress"><div><strong>{{ progress }}%</strong><span>ความพร้อม<br>ก่อนเผยแพร่</span></div><i><b :style="{ width: `${progress}%` }"></b></i><small v-if="progress < 100">กรอกอีกนิดเดียว กิจกรรมของคุณใกล้พร้อมแล้ว</small><small v-else><Check :size="13" /> ข้อมูลสำคัญครบแล้ว พร้อมเผยแพร่!</small></div>
       </section>
 
@@ -77,18 +87,20 @@ function publish() {
             <label class="approval-toggle"><span><ShieldCheck /><span><b>อนุมัติสมาชิกก่อนเข้าร่วม</b><small>คุณจะได้รับคำขอและเลือกอนุมัติทีละคน</small></span></span><input v-model="form.approval" type="checkbox" /><i></i></label>
           </section>
 
-          <div class="mobile-submit"><button type="button" @click="emit('back')">ยกเลิก</button><button type="submit" :disabled="submitting"><span v-if="submitting" class="spinner"></span><template v-else>เผยแพร่กิจกรรม <ChevronRight :size="18" /></template></button></div>
+          <div class="mobile-submit"><button type="button" @click="emit('back')">ยกเลิก</button><button type="submit" :disabled="submitting"><span v-if="submitting" class="spinner"></span><template v-else>{{ isEdit ? 'บันทึกการเปลี่ยนแปลง' : 'เผยแพร่กิจกรรม' }} <ChevronRight :size="18" /></template></button></div>
         </form>
 
         <aside class="create-aside">
-          <span class="preview-label">ตัวอย่างก่อนเผยแพร่</span>
+          <span class="preview-label">{{ isEdit ? 'ตัวอย่างหลังแก้ไข' : 'ตัวอย่างก่อนเผยแพร่' }}</span>
           <article class="preview-card"><div class="preview-art"><span>{{ form.sport }}</span><div><Volleyball /><i></i></div><small>KICKMATE / OPEN PLAY</small></div><div class="preview-body"><span class="preview-status"><i></i> เปิดรับอีก {{ form.total - 1 }} คน</span><h3>{{ form.title || 'ชื่อกิจกรรมของคุณ' }}</h3><div><span><MapPin :size="16" /> {{ form.location || 'สถานที่นัดพบ' }}</span><span><CalendarDays :size="16" /> {{ formattedDate }}</span><span><Clock3 :size="16" /> {{ form.startTime || '--:--' }} – {{ form.endTime || '--:--' }} น.</span></div><footer><span><i>ค</i> คุณ (ผู้สร้าง)</span><b>1/{{ form.total }} คน</b></footer></div></article>
           <div class="aside-tip"><Sparkles /><p><b>เคล็ดลับ</b><br>กิจกรรมที่มีชื่อชัดเจนและระบุสถานที่ครบ มักได้สมาชิกเร็วกว่า</p></div>
-          <div class="desktop-submit"><button @click="emit('back')">ยกเลิก</button><button :disabled="submitting" @click="publish"><span v-if="submitting" class="spinner"></span><template v-else>เผยแพร่กิจกรรม <ChevronRight :size="18" /></template></button></div>
+          <div class="desktop-submit"><button type="button" @click="emit('back')">ยกเลิก</button><button type="button" :disabled="submitting" @click="publish"><span v-if="submitting" class="spinner"></span><template v-else>{{ isEdit ? 'บันทึกการเปลี่ยนแปลง' : 'เผยแพร่กิจกรรม' }} <ChevronRight :size="18" /></template></button></div>
+          <button v-if="isEdit" class="delete-activity-button" @click="showDelete=true">ลบกิจกรรมนี้</button>
         </aside>
       </div>
     </main>
 
-    <Transition name="success-pop"><div v-if="success" class="success-modal" @click.self="success=false"><div><button aria-label="ปิด" @click="success=false"><X /></button><span><Check /></span><small>ACTIVITY CREATED</small><h2>สร้างกิจกรรม<br>สำเร็จแล้ว!</h2><p>กิจกรรมของคุณพร้อมให้เพื่อน ๆ<br>ค้นหาและกดเข้าร่วมแล้ว</p><button class="success-primary" @click="emit('back')">ดูกิจกรรมทั้งหมด <ChevronRight :size="18" /></button><button class="success-secondary" @click="success=false">แก้ไขข้อมูลต่อ</button></div></div></Transition>
+    <Transition name="success-pop"><div v-if="success" class="success-modal" @click.self="success=false"><div><button aria-label="ปิด" @click="success=false"><X /></button><span><Check /></span><small>{{ isEdit ? 'CHANGES SAVED' : 'ACTIVITY CREATED' }}</small><h2>{{ isEdit ? 'บันทึกการแก้ไข' : 'สร้างกิจกรรม' }}<br>สำเร็จแล้ว!</h2><p v-if="isEdit">ข้อมูลกิจกรรมเป็นปัจจุบันแล้ว<br>สมาชิกจะเห็นรายละเอียดใหม่ทันที</p><p v-else>กิจกรรมของคุณพร้อมให้เพื่อน ๆ<br>ค้นหาและกดเข้าร่วมแล้ว</p><button class="success-primary" @click="emit('back')">{{ isEdit ? 'กลับหน้ารายละเอียด' : 'ดูกิจกรรมทั้งหมด' }} <ChevronRight :size="18" /></button><button class="success-secondary" @click="success=false">แก้ไขข้อมูลต่อ</button></div></div></Transition>
+    <ConfirmModal v-if="showDelete" title="ลบกิจกรรมนี้?" description="กิจกรรมและรายชื่อสมาชิกทั้งหมดจะถูกลบ การดำเนินการนี้ไม่สามารถย้อนกลับได้" confirm-text="ลบกิจกรรม" @close="showDelete=false" @confirm="emit('back')" />
   </div>
 </template>
