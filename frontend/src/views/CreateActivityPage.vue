@@ -1,6 +1,6 @@
 <script setup>
 import { ArrowLeft, CalendarDays, Check, ChevronRight, Clock3, Info, MapPin, Minus, Plus, ShieldCheck, Sparkles, Trophy, Users, Volleyball, X } from '@lucide/vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 import { activitiesApi, activityToForm, formToActivity } from '../api.js'
 
@@ -23,6 +23,9 @@ const errors = ref({})
 const submitting = ref(false)
 const success = ref(false)
 const showDelete = ref(false)
+const draftState = ref('saved')
+const draftKey = computed(() => `kickmate_activity_draft:${props.currentUser?.id || 'guest'}:${isEdit.value ? props.activityId : 'new'}`)
+let draftTimer
 
 const requiredFields = computed(() => [form.value.sport, form.value.title, form.value.date, form.value.startTime, form.value.endTime, form.value.location])
 const progress = computed(() => Math.round(requiredFields.value.filter(Boolean).length / requiredFields.value.length * 100))
@@ -72,13 +75,19 @@ async function publish() {
     existingRecord.value = isEdit.value
       ? await activitiesApi.update(props.activityId, payload)
       : await activitiesApi.create(payload)
+    localStorage.removeItem(draftKey.value)
+    draftState.value = 'saved'
     success.value = true
   } catch (error) { pageError.value = error.message }
   finally { submitting.value = false }
 }
 async function loadActivity() {
   if (!isEdit.value) return
-  try { existingRecord.value = await activitiesApi.get(props.activityId); form.value = activityToForm(existingRecord.value) }
+  try {
+    existingRecord.value = await activitiesApi.get(props.activityId)
+    form.value = activityToForm(existingRecord.value)
+    restoreDraft()
+  }
   catch (error) { pageError.value = error.message }
   finally { loadingRecord.value = false }
 }
@@ -88,7 +97,23 @@ async function deleteActivity() {
   catch (error) { pageError.value = error.message; showDelete.value = false }
   finally { submitting.value = false }
 }
-onMounted(loadActivity)
+function restoreDraft() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(draftKey.value))
+    if (saved?.form) form.value = { ...blankForm, ...saved.form }
+  } catch { localStorage.removeItem(draftKey.value) }
+}
+watch(form, value => {
+  if (loadingRecord.value) return
+  draftState.value = 'saving'
+  clearTimeout(draftTimer)
+  draftTimer = setTimeout(() => {
+    localStorage.setItem(draftKey.value, JSON.stringify({ form:value, savedAt:new Date().toISOString() }))
+    draftState.value = 'saved'
+  }, 600)
+}, { deep:true })
+onMounted(() => { if (isEdit.value) loadActivity(); else restoreDraft() })
+onBeforeUnmount(() => clearTimeout(draftTimer))
 </script>
 
 <template>
@@ -96,7 +121,7 @@ onMounted(loadActivity)
     <header class="create-nav">
       <button class="create-back" @click="emit('back')"><ArrowLeft :size="19" /> {{ isEdit ? 'กลับไปหน้ารายละเอียด' : 'กลับไปหน้ากิจกรรม' }}</button>
       <button class="create-brand" @click="emit('home')"><span class="cp-logo"><i></i><i></i><i></i></span><b>KickMate</b></button>
-      <div class="save-state"><i></i> บันทึกร่างอัตโนมัติ</div>
+      <div class="save-state"><i></i> {{ draftState === 'saving' ? 'กำลังบันทึกร่าง...' : 'บันทึกร่างอัตโนมัติแล้ว' }}</div>
     </header>
 
     <main class="create-main">

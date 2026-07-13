@@ -1,5 +1,5 @@
 <script setup>
-import { ArrowRight, CalendarDays, Clock3, Menu, Plus, Sparkles, Users, Volleyball, X } from '@lucide/vue'
+import { ArrowRight, Bell, CalendarDays, Clock3, LayoutDashboard, Menu, Plus, Sparkles, Users, Volleyball, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ActivitiesPage from './views/ActivitiesPage.vue'
 import CreateActivityPage from './views/CreateActivityPage.vue'
@@ -7,6 +7,8 @@ import ActivityDetailPage from './views/ActivityDetailPage.vue'
 import NotFoundPage from './views/NotFoundPage.vue'
 import ChatPage from './views/ChatPage.vue'
 import AuthPage from './views/AuthPage.vue'
+import MyActivitiesPage from './views/MyActivitiesPage.vue'
+import NotificationsPage from './views/NotificationsPage.vue'
 import { activitiesApi, authApi, authToken, formatThaiDate } from './api.js'
 const menuOpen = ref(false)
 const currentUser = ref(null)
@@ -21,6 +23,8 @@ const pageFromPath = () => {
   if (window.location.pathname === '/activities/create') return 'create'
   if (window.location.pathname === '/login') return 'login'
   if (window.location.pathname === '/register') return 'register'
+  if (window.location.pathname === '/my-activities') return 'my-activities'
+  if (window.location.pathname === '/notifications') return 'notifications'
   if (messageMatch()) return knownActivity(messageMatch()[1]) ? 'chat' : 'notfound'
   if (editMatch()) return knownActivity(editMatch()[1]) ? 'edit' : 'notfound'
   if (detailMatch()) return knownActivity(detailMatch()[1]) ? 'detail' : 'notfound'
@@ -46,6 +50,8 @@ const openCreate = () => { if (!currentUser.value) return openAuth('login', '/ac
 const openDetail = id => { history.pushState({}, '', `/activities/${id}`); selectedActivityId.value = id; currentPage.value = 'detail'; window.scrollTo(0, 0) }
 const openEdit = id => { if (!currentUser.value) return openAuth('login', `/activities/${id}/edit`); history.pushState({}, '', `/activities/${id}/edit`); selectedActivityId.value = id; currentPage.value = 'edit'; window.scrollTo(0, 0) }
 const openChat = id => { if (!currentUser.value) return openAuth('login', `/messages/${id}`); history.pushState({}, '', `/messages/${id}`); selectedActivityId.value = id; currentPage.value = 'chat'; window.scrollTo(0, 0) }
+const openMyActivities = () => { if (!currentUser.value) return openAuth('login', '/my-activities'); history.pushState({}, '', '/my-activities'); currentPage.value='my-activities'; window.scrollTo(0,0) }
+const openNotifications = () => { if (!currentUser.value) return openAuth('login', '/notifications'); history.pushState({}, '', '/notifications'); currentPage.value='notifications'; window.scrollTo(0,0) }
 const showNotFound = () => { currentPage.value = 'notfound'; window.scrollTo(0, 0) }
 const goHome = () => { history.pushState({}, '', '/'); currentPage.value = 'home'; window.scrollTo(0, 0) }
 const authenticated = user => {
@@ -58,13 +64,15 @@ const authenticated = user => {
   if (detailDestination) return openDetail(Number(detailDestination[1]))
   const chatDestination = destination.match(/^\/messages\/(\d+)$/)
   if (chatDestination) return openChat(Number(chatDestination[1]))
+  if (destination === '/my-activities') return openMyActivities()
+  if (destination === '/notifications') return openNotifications()
   openActivities()
 }
 const logout = () => { authToken.clear(); currentUser.value = null; goHome() }
 onMounted(async () => {
   window.addEventListener('popstate', syncPath)
   loadLandingActivities()
-  const protectedDestination = ['create', 'edit', 'chat'].includes(currentPage.value) ? window.location.pathname : ''
+  const protectedDestination = ['create', 'edit', 'chat', 'my-activities', 'notifications'].includes(currentPage.value) ? window.location.pathname : ''
   if (!authToken.get()) {
     if (protectedDestination) openAuth('login', protectedDestination)
     return
@@ -83,9 +91,9 @@ onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
     <header class="nav">
       <a class="brand" href="#"><span class="logo"><i></i><i></i><i></i></span><b>KickMate</b></a>
       <nav class="links"><a href="#activities">กิจกรรม</a><a href="#how">วิธีใช้งาน</a><a href="#about">เกี่ยวกับเรา</a></nav>
-      <div class="nav-actions"><button class="sign-in" @click="currentUser ? logout() : openAuth('login')">{{ currentUser ? `${currentUser.name} · ออกจากระบบ` : 'เข้าสู่ระบบ' }}</button><button class="dark-btn" @click="openCreate"><Plus :size="17"/> สร้างกิจกรรม</button></div>
+      <div class="nav-actions"><button v-if="currentUser" class="nav-icon-action" title="กิจกรรมของฉัน" @click="openMyActivities"><LayoutDashboard :size="17"/></button><button v-if="currentUser" class="nav-icon-action" title="การแจ้งเตือน" @click="openNotifications"><Bell :size="17"/></button><button class="sign-in" @click="currentUser ? logout() : openAuth('login')">{{ currentUser ? `${currentUser.name} · ออกจากระบบ` : 'เข้าสู่ระบบ' }}</button><button class="dark-btn" @click="openCreate"><Plus :size="17"/> สร้างกิจกรรม</button></div>
       <button class="menu" aria-label="เปิดเมนู" @click="menuOpen=!menuOpen"><X v-if="menuOpen"/><Menu v-else/></button>
-      <Transition name="pop"><nav v-if="menuOpen" class="mobile-nav"><a href="#activities" @click="menuOpen=false">กิจกรรม</a><a href="#how" @click="menuOpen=false">วิธีใช้งาน</a><a href="#about" @click="menuOpen=false">เกี่ยวกับเรา</a><button class="sign-in" @click="currentUser ? logout() : openAuth('login')">{{ currentUser ? 'ออกจากระบบ' : 'เข้าสู่ระบบ' }}</button><button class="dark-btn" @click="openCreate"><Plus :size="17"/> สร้างกิจกรรม</button></nav></Transition>
+      <Transition name="pop"><nav v-if="menuOpen" class="mobile-nav"><a href="#activities" @click="menuOpen=false">กิจกรรม</a><a href="#how" @click="menuOpen=false">วิธีใช้งาน</a><a href="#about" @click="menuOpen=false">เกี่ยวกับเรา</a><button v-if="currentUser" class="sign-in" @click="openMyActivities">กิจกรรมของฉัน</button><button v-if="currentUser" class="sign-in" @click="openNotifications">การแจ้งเตือน</button><button class="sign-in" @click="currentUser ? logout() : openAuth('login')">{{ currentUser ? 'ออกจากระบบ' : 'เข้าสู่ระบบ' }}</button><button class="dark-btn" @click="openCreate"><Plus :size="17"/> สร้างกิจกรรม</button></nav></Transition>
     </header>
 
     <main>
@@ -124,10 +132,12 @@ onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
     <footer id="about" class="footer"><div class="footer-cta"><div><span>พร้อมออกไปเล่นหรือยัง?</span><h2>กิจกรรมดี ๆ เริ่มที่คำว่า “ไปกัน”</h2></div><button @click="openCreate">สร้างกิจกรรมแรกของคุณ <ArrowRight :size="19"/></button></div><div class="footer-bottom"><a class="brand" href="#"><span class="logo"><i></i><i></i><i></i></span><b>KickMate</b></a><p>โปรเจกต์สำหรับนักศึกษาวิทยาลัยเทคนิค • 2026</p><p>Make friends, make a move.</p></div></footer>
   </div>
   <AuthPage v-else-if="currentPage === 'login' || currentPage === 'register'" :key="currentPage" :initial-mode="currentPage" @back="goHome" @authenticated="authenticated" />
-  <ActivitiesPage v-else-if="currentPage === 'activities'" :current-user="currentUser" @back="goHome" @login="openAuth('login')" @logout="logout" @create="openCreate" @view="openDetail" />
+  <ActivitiesPage v-else-if="currentPage === 'activities'" :current-user="currentUser" @back="goHome" @login="openAuth('login')" @logout="logout" @create="openCreate" @view="openDetail" @my-activities="openMyActivities" @notifications="openNotifications" />
   <CreateActivityPage v-else-if="currentPage === 'create'" mode="create" :current-user="currentUser" @back="openActivities" @home="goHome" />
   <CreateActivityPage v-else-if="currentPage === 'edit'" :key="`edit-${selectedActivityId}`" mode="edit" :activity-id="selectedActivityId" :current-user="currentUser" @back="openDetail(selectedActivityId)" @deleted="openActivities" @home="goHome" />
   <ActivityDetailPage v-else-if="currentPage === 'detail'" :activity-id="selectedActivityId" :current-user="currentUser" @back="openActivities" @home="goHome" @login="openAuth('login', `/activities/${selectedActivityId}`)" @edit="openEdit" @message="openChat" @notfound="showNotFound" />
   <ChatPage v-else-if="currentPage === 'chat'" :key="`chat-${selectedActivityId}`" :conversation-id="selectedActivityId" :current-user="currentUser" @back="openDetail(selectedActivityId)" @home="goHome" @select="openChat" />
+  <MyActivitiesPage v-else-if="currentPage === 'my-activities'" @home="goHome" @view="openDetail" @edit="openEdit" @create="openCreate" @notifications="openNotifications" />
+  <NotificationsPage v-else-if="currentPage === 'notifications'" @back="openMyActivities" @home="goHome" @view="openDetail" />
   <NotFoundPage v-else @home="goHome" @activities="openActivities" />
 </template>
