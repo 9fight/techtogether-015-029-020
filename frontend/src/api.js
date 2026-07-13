@@ -1,9 +1,21 @@
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '')
+const TOKEN_KEY = 'kickmate_token'
+
+export const authToken = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: token => localStorage.setItem(TOKEN_KEY, token),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+}
 
 async function request(path, options = {}) {
+  const token = authToken.get()
   const response = await fetch(`${API_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
     ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
   })
 
   if (!response.ok) {
@@ -18,6 +30,12 @@ async function request(path, options = {}) {
   return response.json()
 }
 
+export const authApi = {
+  login: credentials => request('/api/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
+  register: profile => request('/api/auth/register', { method: 'POST', body: JSON.stringify(profile) }),
+  me: () => request('/api/auth/me'),
+}
+
 export const activitiesApi = {
   list: () => request('/api/activities'),
   get: id => request(`/api/activities/${id}`),
@@ -25,14 +43,14 @@ export const activitiesApi = {
   update: (id, activity) => request(`/api/activities/${id}`, { method: 'PUT', body: JSON.stringify(activity) }),
   remove: id => request(`/api/activities/${id}`, { method: 'DELETE' }),
   participants: id => request(`/api/activities/${id}/participants`),
-  join: (id, displayName = 'คุณ') => request(`/api/activities/${id}/participants`, { method: 'POST', body: JSON.stringify({ display_name: displayName }) }),
-  leave: (id, displayName = 'คุณ') => request(`/api/activities/${id}/participants/${encodeURIComponent(displayName)}`, { method: 'DELETE' }),
+  join: id => request(`/api/activities/${id}/participants`, { method: 'POST', body: JSON.stringify({}) }),
+  leave: id => request(`/api/activities/${id}/participants/me`, { method: 'DELETE' }),
 }
 
 export const messagesApi = {
   conversations: () => request('/api/conversations'),
   list: activityId => request(`/api/activities/${activityId}/messages`),
-  send: (activityId, sender, body) => request(`/api/activities/${activityId}/messages`, { method: 'POST', body: JSON.stringify({ sender, body }) }),
+  send: (activityId, body) => request(`/api/activities/${activityId}/messages`, { method: 'POST', body: JSON.stringify({ body }) }),
 }
 
 export function formToActivity(form, existing = {}) {

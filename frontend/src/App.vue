@@ -6,8 +6,11 @@ import CreateActivityPage from './views/CreateActivityPage.vue'
 import ActivityDetailPage from './views/ActivityDetailPage.vue'
 import NotFoundPage from './views/NotFoundPage.vue'
 import ChatPage from './views/ChatPage.vue'
-import { activitiesApi, formatThaiDate } from './api.js'
+import AuthPage from './views/AuthPage.vue'
+import { activitiesApi, authApi, authToken, formatThaiDate } from './api.js'
 const menuOpen = ref(false)
+const currentUser = ref(null)
+const returnAfterAuth = ref('/activities')
 const detailMatch = () => window.location.pathname.match(/^\/activities\/(\d+)$/)
 const editMatch = () => window.location.pathname.match(/^\/activities\/(\d+)\/edit$/)
 const messageMatch = () => window.location.pathname.match(/^\/messages\/(\d+)$/)
@@ -16,6 +19,8 @@ const pageFromPath = () => {
   if (window.location.pathname === '/') return 'home'
   if (window.location.pathname === '/activities') return 'activities'
   if (window.location.pathname === '/activities/create') return 'create'
+  if (window.location.pathname === '/login') return 'login'
+  if (window.location.pathname === '/register') return 'register'
   if (messageMatch()) return knownActivity(messageMatch()[1]) ? 'chat' : 'notfound'
   if (editMatch()) return knownActivity(editMatch()[1]) ? 'edit' : 'notfound'
   if (detailMatch()) return knownActivity(detailMatch()[1]) ? 'detail' : 'notfound'
@@ -36,13 +41,40 @@ async function loadLandingActivities() {
 }
 const syncPath = () => { currentPage.value = pageFromPath(); selectedActivityId.value = Number(messageMatch()?.[1] || editMatch()?.[1] || detailMatch()?.[1] || 1) }
 const openActivities = () => { history.pushState({}, '', '/activities'); currentPage.value = 'activities'; window.scrollTo(0, 0) }
-const openCreate = () => { history.pushState({}, '', '/activities/create'); currentPage.value = 'create'; window.scrollTo(0, 0) }
+const openAuth = (mode = 'login', returnTo = '/activities') => { returnAfterAuth.value = returnTo; history.pushState({}, '', `/${mode}`); currentPage.value = mode; menuOpen.value = false; window.scrollTo(0, 0) }
+const openCreate = () => { if (!currentUser.value) return openAuth('login', '/activities/create'); history.pushState({}, '', '/activities/create'); currentPage.value = 'create'; window.scrollTo(0, 0) }
 const openDetail = id => { history.pushState({}, '', `/activities/${id}`); selectedActivityId.value = id; currentPage.value = 'detail'; window.scrollTo(0, 0) }
-const openEdit = id => { history.pushState({}, '', `/activities/${id}/edit`); selectedActivityId.value = id; currentPage.value = 'edit'; window.scrollTo(0, 0) }
-const openChat = id => { history.pushState({}, '', `/messages/${id}`); selectedActivityId.value = id; currentPage.value = 'chat'; window.scrollTo(0, 0) }
+const openEdit = id => { if (!currentUser.value) return openAuth('login', `/activities/${id}/edit`); history.pushState({}, '', `/activities/${id}/edit`); selectedActivityId.value = id; currentPage.value = 'edit'; window.scrollTo(0, 0) }
+const openChat = id => { if (!currentUser.value) return openAuth('login', `/messages/${id}`); history.pushState({}, '', `/messages/${id}`); selectedActivityId.value = id; currentPage.value = 'chat'; window.scrollTo(0, 0) }
 const showNotFound = () => { currentPage.value = 'notfound'; window.scrollTo(0, 0) }
 const goHome = () => { history.pushState({}, '', '/'); currentPage.value = 'home'; window.scrollTo(0, 0) }
-onMounted(() => { window.addEventListener('popstate', syncPath); loadLandingActivities() })
+const authenticated = user => {
+  currentUser.value = user
+  const destination = returnAfterAuth.value
+  if (destination === '/activities/create') return openCreate()
+  const editDestination = destination.match(/^\/activities\/(\d+)\/edit$/)
+  if (editDestination) return openEdit(Number(editDestination[1]))
+  const detailDestination = destination.match(/^\/activities\/(\d+)$/)
+  if (detailDestination) return openDetail(Number(detailDestination[1]))
+  const chatDestination = destination.match(/^\/messages\/(\d+)$/)
+  if (chatDestination) return openChat(Number(chatDestination[1]))
+  openActivities()
+}
+const logout = () => { authToken.clear(); currentUser.value = null; goHome() }
+onMounted(async () => {
+  window.addEventListener('popstate', syncPath)
+  loadLandingActivities()
+  const protectedDestination = ['create', 'edit', 'chat'].includes(currentPage.value) ? window.location.pathname : ''
+  if (!authToken.get()) {
+    if (protectedDestination) openAuth('login', protectedDestination)
+    return
+  }
+  try { currentUser.value = (await authApi.me()).user }
+  catch {
+    authToken.clear()
+    if (protectedDestination) openAuth('login', protectedDestination)
+  }
+})
 onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
 </script>
 
@@ -51,9 +83,9 @@ onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
     <header class="nav">
       <a class="brand" href="#"><span class="logo"><i></i><i></i><i></i></span><b>KickMate</b></a>
       <nav class="links"><a href="#activities">กิจกรรม</a><a href="#how">วิธีใช้งาน</a><a href="#about">เกี่ยวกับเรา</a></nav>
-      <div class="nav-actions"><button class="sign-in">เข้าสู่ระบบ</button><button class="dark-btn" @click="openCreate"><Plus :size="17"/> สร้างกิจกรรม</button></div>
+      <div class="nav-actions"><button class="sign-in" @click="currentUser ? logout() : openAuth('login')">{{ currentUser ? `${currentUser.name} · ออกจากระบบ` : 'เข้าสู่ระบบ' }}</button><button class="dark-btn" @click="openCreate"><Plus :size="17"/> สร้างกิจกรรม</button></div>
       <button class="menu" aria-label="เปิดเมนู" @click="menuOpen=!menuOpen"><X v-if="menuOpen"/><Menu v-else/></button>
-      <Transition name="pop"><nav v-if="menuOpen" class="mobile-nav"><a href="#activities" @click="menuOpen=false">กิจกรรม</a><a href="#how" @click="menuOpen=false">วิธีใช้งาน</a><a href="#about" @click="menuOpen=false">เกี่ยวกับเรา</a><button class="dark-btn" @click="openCreate"><Plus :size="17"/> สร้างกิจกรรม</button></nav></Transition>
+      <Transition name="pop"><nav v-if="menuOpen" class="mobile-nav"><a href="#activities" @click="menuOpen=false">กิจกรรม</a><a href="#how" @click="menuOpen=false">วิธีใช้งาน</a><a href="#about" @click="menuOpen=false">เกี่ยวกับเรา</a><button class="sign-in" @click="currentUser ? logout() : openAuth('login')">{{ currentUser ? 'ออกจากระบบ' : 'เข้าสู่ระบบ' }}</button><button class="dark-btn" @click="openCreate"><Plus :size="17"/> สร้างกิจกรรม</button></nav></Transition>
     </header>
 
     <main>
@@ -91,10 +123,11 @@ onBeforeUnmount(() => window.removeEventListener('popstate', syncPath))
 
     <footer id="about" class="footer"><div class="footer-cta"><div><span>พร้อมออกไปเล่นหรือยัง?</span><h2>กิจกรรมดี ๆ เริ่มที่คำว่า “ไปกัน”</h2></div><button @click="openCreate">สร้างกิจกรรมแรกของคุณ <ArrowRight :size="19"/></button></div><div class="footer-bottom"><a class="brand" href="#"><span class="logo"><i></i><i></i><i></i></span><b>KickMate</b></a><p>โปรเจกต์สำหรับนักศึกษาวิทยาลัยเทคนิค • 2026</p><p>Make friends, make a move.</p></div></footer>
   </div>
-  <ActivitiesPage v-else-if="currentPage === 'activities'" @back="goHome" @create="openCreate" @view="openDetail" />
-  <CreateActivityPage v-else-if="currentPage === 'create'" mode="create" @back="openActivities" @home="goHome" />
-  <CreateActivityPage v-else-if="currentPage === 'edit'" :key="`edit-${selectedActivityId}`" mode="edit" :activity-id="selectedActivityId" @back="openDetail(selectedActivityId)" @deleted="openActivities" @home="goHome" />
-  <ActivityDetailPage v-else-if="currentPage === 'detail'" :activity-id="selectedActivityId" @back="openActivities" @home="goHome" @edit="openEdit" @message="openChat" @notfound="showNotFound" />
-  <ChatPage v-else-if="currentPage === 'chat'" :key="`chat-${selectedActivityId}`" :conversation-id="selectedActivityId" @back="openDetail(selectedActivityId)" @home="goHome" @select="openChat" />
+  <AuthPage v-else-if="currentPage === 'login' || currentPage === 'register'" :key="currentPage" :initial-mode="currentPage" @back="goHome" @authenticated="authenticated" />
+  <ActivitiesPage v-else-if="currentPage === 'activities'" :current-user="currentUser" @back="goHome" @login="openAuth('login')" @logout="logout" @create="openCreate" @view="openDetail" />
+  <CreateActivityPage v-else-if="currentPage === 'create'" mode="create" :current-user="currentUser" @back="openActivities" @home="goHome" />
+  <CreateActivityPage v-else-if="currentPage === 'edit'" :key="`edit-${selectedActivityId}`" mode="edit" :activity-id="selectedActivityId" :current-user="currentUser" @back="openDetail(selectedActivityId)" @deleted="openActivities" @home="goHome" />
+  <ActivityDetailPage v-else-if="currentPage === 'detail'" :activity-id="selectedActivityId" :current-user="currentUser" @back="openActivities" @home="goHome" @login="openAuth('login', `/activities/${selectedActivityId}`)" @edit="openEdit" @message="openChat" @notfound="showNotFound" />
+  <ChatPage v-else-if="currentPage === 'chat'" :key="`chat-${selectedActivityId}`" :conversation-id="selectedActivityId" :current-user="currentUser" @back="openDetail(selectedActivityId)" @home="goHome" @select="openChat" />
   <NotFoundPage v-else @home="goHome" @activities="openActivities" />
 </template>

@@ -1,9 +1,10 @@
 <script setup>
 import { ArrowLeft, CalendarDays, Check, ChevronDown, Clock3, MapPin, Plus, Search, SlidersHorizontal, Sparkles, Users, Volleyball, X } from '@lucide/vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { activitiesApi, formatThaiDate } from '../api.js'
 
-defineEmits(['back', 'create', 'view'])
+const props = defineProps({ currentUser: { type: Object, default: null } })
+const emit = defineEmits(['back', 'create', 'view', 'login', 'logout'])
 
 const query = ref('')
 const activeSport = ref('ทั้งหมด')
@@ -29,7 +30,9 @@ async function loadActivities() {
   try {
     activities.value = (await activitiesApi.list()).map(normalize)
     const participantLists = await Promise.all(activities.value.map(item => activitiesApi.participants(item.id)))
-    joinedIds.value = activities.value.filter((_,index) => participantLists[index].some(person => person.display_name === 'คุณ')).map(item => item.id)
+    joinedIds.value = props.currentUser
+      ? activities.value.filter((_,index) => participantLists[index].some(person => person.display_name === props.currentUser.name)).map(item => item.id)
+      : []
   }
   catch (error) { loadError.value = error.message }
   finally { loading.value = false }
@@ -45,6 +48,7 @@ const filtered = computed(() => activities.value.filter(activity => {
 
 function resetFilters() { query.value = ''; activeSport.value = 'ทั้งหมด'; activeDay.value = 'ทุกวัน' }
 async function join(activity) {
+  if (!props.currentUser) { emit('login'); return }
   const wasJoined = joinedIds.value.includes(activity.id)
   if (!wasJoined && activity.joined >= activity.total) return
   try {
@@ -61,6 +65,7 @@ async function join(activity) {
   setTimeout(() => { toast.value = '' }, 2600)
 }
 onMounted(loadActivities)
+watch(() => props.currentUser?.name, (name, previous) => { if (name && name !== previous) loadActivities() })
 </script>
 
 <template>
@@ -68,13 +73,13 @@ onMounted(loadActivities)
     <header class="activities-nav">
       <button class="back-button" aria-label="กลับหน้าหลัก" @click="$emit('back')"><ArrowLeft :size="20" /></button>
       <button class="activities-brand" @click="$emit('back')"><span class="ap-logo"><i></i><i></i><i></i></span><b>KickMate</b></button>
-      <div class="activities-nav-actions"><button class="ap-login">เข้าสู่ระบบ</button><button class="ap-create" @click="$emit('create')"><Plus :size="17" /> สร้างกิจกรรม</button></div>
+      <div class="activities-nav-actions"><button class="ap-login" @click="currentUser ? $emit('logout') : $emit('login')">{{ currentUser ? `${currentUser.name} · ออกจากระบบ` : 'เข้าสู่ระบบ' }}</button><button class="ap-create" @click="$emit('create')"><Plus :size="17" /> สร้างกิจกรรม</button></div>
     </header>
 
     <main class="activities-main">
       <section class="activities-intro">
         <div class="intro-copy"><span><Sparkles :size="15" /> FIND YOUR ACTIVITY</span><h1>ไปเล่น<br><em>อะไรดี?</em></h1><p>ค้นหากิจกรรมที่ใช่ ในเวลาที่ว่าง<br>แล้วออกไปเจอเพื่อนใหม่ในวิทยาลัย</p></div>
-        <div class="intro-stats"><article><strong>12</strong><span>กิจกรรม<br>กำลังเปิดรับ</span></article><article><strong>38</strong><span>เพื่อน<br>พร้อมเข้าร่วม</span></article><i><Volleyball /></i></div>
+        <div class="intro-stats"><article><strong>{{ activities.length }}</strong><span>กิจกรรม<br>กำลังเปิดรับ</span></article><article><strong>{{ activities.reduce((sum, item) => sum + Number(item.joined || 0), 0) }}</strong><span>เพื่อน<br>พร้อมเข้าร่วม</span></article><i><Volleyball /></i></div>
       </section>
 
       <section class="finder" aria-label="ค้นหาและกรองกิจกรรม">

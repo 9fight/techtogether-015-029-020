@@ -1,12 +1,12 @@
 <script setup>
-import { ArrowLeft, CalendarDays, Check, ChevronRight, Clock3, Flag, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Sparkles, Users, Volleyball } from '@lucide/vue'
+import { ArrowLeft, CalendarDays, Check, ChevronRight, Clock3, Flag, Info, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Sparkles, Users, Volleyball } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 import ReportActivityModal from '../components/ReportActivityModal.vue'
 import { activitiesApi, formatThaiDate } from '../api.js'
 
-const props = defineProps({ activityId: { type: Number, default: 1 } })
-const emit = defineEmits(['back', 'home', 'edit', 'message', 'notfound'])
+const props = defineProps({ activityId: { type: Number, default: 1 }, currentUser: { type: Object, default: null } })
+const emit = defineEmits(['back', 'home', 'edit', 'message', 'notfound', 'login'])
 const joined = ref(false)
 const notice = ref('')
 const showLeaveConfirm = ref(false)
@@ -19,13 +19,15 @@ const emptyActivity = { title:'', sport:'', place:'', date:'', time:'', joined:0
 const activity = computed(() => serverActivity.value || emptyActivity)
 const currentCount = computed(() => Number(activity.value.joined || 0))
 const spotsLeft = computed(() => activity.value.total - currentCount.value)
+const canEdit = computed(() => Boolean(props.currentUser && (!activity.value.owner_id || Number(activity.value.owner_id) === Number(props.currentUser.id))))
 
 async function toggleJoin() {
+  if (!props.currentUser) { emit('login'); return }
   if (joined.value) { showLeaveConfirm.value = true; return }
   try {
     const result = await activitiesApi.join(props.activityId)
     serverActivity.value.joined = result.activity.joined
-    serverActivity.value.members.push('คุณ')
+    serverActivity.value.members.push(props.currentUser.name)
     joined.value = true; notice.value = 'เข้าร่วมกิจกรรมสำเร็จ! เจอกันที่สนามนะ'
   }
   catch (error) { notice.value = error.message }
@@ -36,7 +38,7 @@ async function leaveActivity() {
   try {
     const result = await activitiesApi.leave(props.activityId)
     serverActivity.value.joined = result.joined
-    serverActivity.value.members = serverActivity.value.members.filter(name => name !== 'คุณ')
+    serverActivity.value.members = serverActivity.value.members.filter(name => name !== props.currentUser.name)
     joined.value = false; notice.value = 'ยกเลิกการเข้าร่วมแล้ว'
   }
   catch (error) { notice.value = error.message }
@@ -59,7 +61,7 @@ async function loadActivity() {
       note: data.note ? data.note.split(',').map(item => item.trim()).filter(Boolean) : [],
       members: participants.map(person => person.display_name),
     }
-    joined.value = participants.some(person => person.display_name === 'คุณ')
+    joined.value = Boolean(props.currentUser && participants.some(person => person.display_name === props.currentUser.name))
   } catch (error) { if (error.status === 404) emit('notfound'); else loadError.value = error.message }
   finally { loading.value = false }
 }
@@ -71,7 +73,7 @@ onMounted(loadActivity)
     <header class="detail-nav">
       <button class="detail-back" @click="emit('back')"><ArrowLeft :size="19" /> กิจกรรมทั้งหมด</button>
       <button class="detail-brand" @click="emit('home')"><span class="dp-logo"><i></i><i></i><i></i></span><b>KickMate</b></button>
-      <div><button aria-label="แชร์กิจกรรม" @click="share"><Share2 :size="18" /></button><button aria-label="แก้ไขกิจกรรม" title="แก้ไขกิจกรรม" @click="emit('edit', activityId)"><Pencil :size="18" /></button></div>
+      <div><button aria-label="แชร์กิจกรรม" @click="share"><Share2 :size="18" /></button><button v-if="canEdit" aria-label="แก้ไขกิจกรรม" title="แก้ไขกิจกรรม" @click="emit('edit', activityId)"><Pencil :size="18" /></button></div>
     </header>
 
     <div v-if="loading" class="detail-page-state"><i></i><p>กำลังโหลดรายละเอียดกิจกรรม...</p></div>
