@@ -15,28 +15,30 @@ const serverActivity = ref(null)
 const loading = ref(true)
 const loadError = ref('')
 
-const activities = {
-  1: { sport:'ฟุตบอล', title:'เย็นนี้ เตะบอลกัน!', place:'โดมอเนกประสงค์', date:'วันนี้ • 13 กรกฎาคม 2569', time:'16:30 – 18:00 น.', joined:4, total:5, level:'เล่นสนุก', host:'นนท์', hostInfo:'ปวช.2 • ช่างยนต์', description:'ชวนมาเตะบอลหลังเลิกเรียนครับ เล่นกันแบบสนุก ๆ ไม่ซีเรียสเรื่องฝีมือ ใครมาคนเดียวก็มาได้เลย ทีมเราเป็นกันเองมาก ขอแค่ตรงเวลาและพร้อมวิ่งไปด้วยกัน!', note:['รองเท้าผ้าใบหรือรองเท้าสตั๊ด','น้ำดื่มส่วนตัว','เสื้อสีเข้มหรือสีขาว'], members:['นนท์','บาส','ฟิล์ม','ต้น'] },
-  2: { sport:'บาสเกตบอล', title:'ชู้ตบาสหลังเลิกเรียน', place:'สนามบาส อาคาร 4', date:'วันนี้ • 13 กรกฎาคม 2569', time:'17:00 – 18:30 น.', joined:6, total:8, level:'ทุกระดับ', host:'มิกซ์', hostInfo:'ปวส.1 • ไฟฟ้า', description:'มาแบ่งทีมเล่นบาสกันหลังเลิกเรียน เน้นสนุก ได้เหงื่อ มือใหม่เข้าร่วมได้ มีลูกบาสให้แล้วครับ', note:['รองเท้ากีฬา','น้ำดื่ม','ชุดที่เคลื่อนไหวสะดวก'], members:['มิกซ์','กาย','บีม','อาร์ต','เจ','ปาล์ม'] },
-  3: { sport:'วิ่ง', title:'Easy run ชิล ๆ 3K', place:'รอบสนามฟุตบอล', date:'พรุ่งนี้ • 14 กรกฎาคม 2569', time:'16:00 – 17:00 น.', joined:3, total:6, level:'มือใหม่ได้', host:'เจน', hostInfo:'ปวช.3 • คอมพิวเตอร์', description:'วิ่ง easy pace ระยะประมาณ 3 กิโลเมตร เหมาะกับคนเพิ่งเริ่ม จะวิ่งสลับเดินก็ได้ ไม่มีใครถูกทิ้งไว้ข้างหลังแน่นอน', note:['รองเท้าวิ่ง','น้ำดื่ม','ผ้าขนหนูผืนเล็ก'], members:['เจน','เมย์','ฝน'] },
-  4: { sport:'แบดมินตัน', title:'ตีแบดคู่ หาอีก 2 คน', place:'โรงยิม อาคารกีฬา', date:'พรุ่งนี้ • 14 กรกฎาคม 2569', time:'15:30 – 17:00 น.', joined:2, total:4, level:'พอเล่นได้', host:'ปอนด์', hostInfo:'ปวช.2 • อิเล็กทรอนิกส์', description:'หาเพื่อนตีแบดประเภทคู่ครับ มีสนามและลูกแบดแล้ว เล่นกันแบบเป็นกันเอง สลับคู่กันได้ตลอด', note:['ไม้แบดมินตัน','รองเท้ากีฬา','น้ำดื่ม'], members:['ปอนด์','เฟิร์ส'] },
-  5: { sport:'ฟุตบอล', title:'ฟุตบอล 7 คน ทีมช่างยนต์', place:'สนามฟุตบอลใหญ่', date:'16 กรกฎาคม 2569', time:'16:30 – 18:30 น.', joined:10, total:14, level:'ทุกระดับ', host:'โอม', hostInfo:'ปวส.1 • ช่างยนต์', description:'รวมทีมฟุตบอล 7 คน มาแบ่งข้างเล่นกันครับ เปิดรับทุกแผนกและทุกระดับ เน้นรู้จักเพื่อนใหม่', note:['รองเท้าสตั๊ด','เสื้อสีเข้มหรือขาว','น้ำดื่ม'], members:['โอม','อาร์ม','เต้','นัท','วิน','บอส','โจ','แม็กซ์','นนท์','ปาล์ม'] },
-  6: { sport:'วิ่ง', title:'Morning run ก่อนเข้าเรียน', place:'ลานหน้าเสาธง', date:'17 กรกฎาคม 2569', time:'06:30 – 07:15 น.', joined:4, total:10, level:'ชิล ๆ', host:'ใบเฟิร์น', hostInfo:'ปวช.3 • การบัญชี', description:'ชวนวิ่งรับอากาศตอนเช้าก่อนเข้าเรียน pace สบาย ๆ ระยะประมาณ 2–3 กิโลเมตร มือใหม่มาได้ค่ะ', note:['รองเท้าวิ่ง','น้ำดื่ม','ชุดสำหรับเปลี่ยน'], members:['ใบเฟิร์น','แก้ม','พีท','ออม'] },
-}
-const fallback = activities[props.activityId] || activities[1]
-const activity = computed(() => serverActivity.value || fallback)
-const currentCount = computed(() => activity.value.joined + (joined.value ? 1 : 0))
+const emptyActivity = { title:'', sport:'', place:'', date:'', time:'', joined:0, total:0, level:'', host:'', hostInfo:'', description:'', note:[], members:[] }
+const activity = computed(() => serverActivity.value || emptyActivity)
+const currentCount = computed(() => Number(activity.value.joined || 0))
 const spotsLeft = computed(() => activity.value.total - currentCount.value)
 
 async function toggleJoin() {
   if (joined.value) { showLeaveConfirm.value = true; return }
-  try { await activitiesApi.update(props.activityId, { joined: currentCount.value + 1 }); joined.value = true; notice.value = 'เข้าร่วมกิจกรรมสำเร็จ! เจอกันที่สนามนะ' }
+  try {
+    const result = await activitiesApi.join(props.activityId)
+    serverActivity.value.joined = result.activity.joined
+    serverActivity.value.members.push('คุณ')
+    joined.value = true; notice.value = 'เข้าร่วมกิจกรรมสำเร็จ! เจอกันที่สนามนะ'
+  }
   catch (error) { notice.value = error.message }
   setTimeout(() => notice.value = '', 2800)
 }
 async function leaveActivity() {
   showLeaveConfirm.value = false
-  try { await activitiesApi.update(props.activityId, { joined: Math.max(0,currentCount.value - 1) }); joined.value = false; notice.value = 'ยกเลิกการเข้าร่วมแล้ว' }
+  try {
+    const result = await activitiesApi.leave(props.activityId)
+    serverActivity.value.joined = result.joined
+    serverActivity.value.members = serverActivity.value.members.filter(name => name !== 'คุณ')
+    joined.value = false; notice.value = 'ยกเลิกการเข้าร่วมแล้ว'
+  }
   catch (error) { notice.value = error.message }
   setTimeout(() => notice.value = '', 2800)
 }
@@ -49,14 +51,15 @@ async function share() {
 async function loadActivity() {
   loading.value = true; loadError.value = ''
   try {
-    const data = await activitiesApi.get(props.activityId)
+    const [data, participants] = await Promise.all([activitiesApi.get(props.activityId), activitiesApi.participants(props.activityId)])
     serverActivity.value = {
       ...data,
       date: formatThaiDate(data.date, 'long'),
       hostInfo: data.host_info || 'นักศึกษาวิทยาลัยเทคนิค',
-      note: data.note || ['รองเท้ากีฬา','น้ำดื่มส่วนตัว','ชุดที่เคลื่อนไหวสะดวก'],
-      members: Array.from({ length:data.joined }, (_,i) => i === 0 ? data.host : `สมาชิก ${i+1}`),
+      note: data.note ? data.note.split(',').map(item => item.trim()).filter(Boolean) : [],
+      members: participants.map(person => person.display_name),
     }
+    joined.value = participants.some(person => person.display_name === 'คุณ')
   } catch (error) { if (error.status === 404) emit('notfound'); else loadError.value = error.message }
   finally { loading.value = false }
 }
@@ -98,7 +101,7 @@ onMounted(loadActivity)
 
           <section class="detail-section"><div class="detail-section-title"><span>03</span><h2>สิ่งที่ควรเตรียม</h2></div><div class="prepare-list"><span v-for="(item,index) in activity.note" :key="item"><i><Check /></i><b>{{ item }}</b><small>0{{ index+1 }}</small></span></div></section>
 
-          <section class="detail-section members-section"><div class="detail-section-title"><span>04</span><h2>เพื่อนที่เข้าร่วม</h2></div><div class="members-head"><div class="member-avatars"><i v-for="(member,index) in activity.members" :key="member" :style="{ '--i': index }">{{ member[0] }}</i><i v-if="joined">ค</i></div><p><b>{{ currentCount }} คนเข้าร่วมแล้ว</b><br>เหลืออีก {{ spotsLeft }} ที่ แล้วมาเจอกัน!</p></div><div class="member-names"><span v-for="member in activity.members" :key="member"><i>{{ member[0] }}</i><b>{{ member }}</b><small>เข้าร่วมแล้ว</small></span><span v-if="joined"><i>ค</i><b>คุณ</b><small>เข้าร่วมเมื่อสักครู่</small></span></div></section>
+          <section class="detail-section members-section"><div class="detail-section-title"><span>04</span><h2>เพื่อนที่เข้าร่วม</h2></div><div class="members-head"><div class="member-avatars"><i v-for="(member,index) in activity.members" :key="member" :style="{ '--i': index }">{{ member[0] }}</i></div><p><b>{{ currentCount }} คนเข้าร่วมแล้ว</b><br>เหลืออีก {{ spotsLeft }} ที่ แล้วมาเจอกัน!</p></div><div class="member-names"><span v-for="member in activity.members" :key="member"><i>{{ member[0] }}</i><b>{{ member }}</b><small>เข้าร่วมแล้ว</small></span></div></section>
         </div>
 
         <aside class="detail-aside">

@@ -21,8 +21,16 @@ docker compose up --build
 | `GET` | `/api/activities/:id` | อ่านรายละเอียดกิจกรรม |
 | `PUT` | `/api/activities/:id` | แก้ไขกิจกรรม |
 | `DELETE` | `/api/activities/:id` | ลบกิจกรรม |
+| `GET` | `/api/activities/:id/participants` | อ่านรายชื่อผู้เข้าร่วม |
+| `POST` | `/api/activities/:id/participants` | เข้าร่วมกิจกรรม |
+| `DELETE` | `/api/activities/:id/participants/:name` | ยกเลิกการเข้าร่วม |
+| `GET` | `/api/conversations` | อ่านรายการบทสนทนา |
+| `GET` | `/api/activities/:id/messages` | อ่านข้อความของกิจกรรม |
+| `POST` | `/api/activities/:id/messages` | ส่งข้อความ |
 
 Frontend ใช้ `VITE_API_URL` สำหรับกำหนด Backend URL โดย Docker Compose ตั้งค่าเป็น `http://localhost:3000` ไว้แล้ว
+
+ข้อมูลกิจกรรม ผู้เข้าร่วม และข้อความทั้งหมดจัดเก็บใน PostgreSQL ไม่มีรายการ Mock ฝั่ง Frontend
 
 ## เปิดเฉพาะ Frontend
 
