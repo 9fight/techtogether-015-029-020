@@ -1,5 +1,5 @@
 <script setup>
-import { ArrowLeft, CalendarDays, Check, ChevronRight, Clock3, Flag, Info, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Sparkles, Users, Volleyball } from '@lucide/vue'
+import { ArrowLeft, CalendarDays, Check, ChevronRight, Clock3, Flag, Info, MapPin, MessageCircle, Pencil, Share2, ShieldCheck, Sparkles, UserPlus, Users, Volleyball, X } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 import ReportActivityModal from '../components/ReportActivityModal.vue'
@@ -15,6 +15,9 @@ const showReport = ref(false)
 const serverActivity = ref(null)
 const loading = ref(true)
 const loadError = ref('')
+const pendingRequests = ref([])
+const reviewActionId = ref(null)
+const requestsLoading = ref(false)
 
 const emptyActivity = { title:'', sport:'', place:'', date:'', time:'', joined:0, total:0, level:'', host:'', hostInfo:'', description:'', note:[], members:[] }
 const activity = computed(() => serverActivity.value || emptyActivity)
@@ -62,6 +65,56 @@ async function share() {
   catch { notice.value = 'พร้อมแชร์กิจกรรมนี้แล้ว' }
   setTimeout(() => notice.value = '', 2400)
 }
+function requestTime(value) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value)) / 60000))
+  if (minutes < 1) return 'เมื่อสักครู่'
+  if (minutes < 60) return `${minutes} นาทีที่แล้ว`
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} ชั่วโมงที่แล้ว`
+  return `${Math.floor(minutes / 1440)} วันที่แล้ว`
+}
+
+const approvalSection = ref(null)
+
+function scrollToRequests() {
+  approvalSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+async function loadPendingRequests() {
+  if (!canEdit.value || !props.currentUser) {
+    pendingRequests.value = []
+    return
+  }
+  requestsLoading.value = true
+  try {
+    const all = await activitiesApi.joinRequests()
+    pendingRequests.value = all.filter(item => item.activity_id === props.activityId)
+  } catch {
+    pendingRequests.value = []
+  } finally {
+    requestsLoading.value = false
+  }
+}
+
+async function reviewRequest(request, action) {
+  reviewActionId.value = request.id
+  try {
+    const result = await activitiesApi.reviewRequest(props.activityId, request.id, action)
+    pendingRequests.value = pendingRequests.value.filter(item => item.id !== request.id)
+    if (serverActivity.value && result.activity) {
+      serverActivity.value.joined = result.activity.joined
+    }
+    if (action === 'approve') {
+      await loadActivity()
+    }
+    notice.value = action === 'approve' ? `อนุมัติ ${request.display_name} เข้าร่วมแล้ว` : `ปฏิเสธคำขอของ ${request.display_name} แล้ว`
+  } catch (error) {
+    notice.value = error.message
+  } finally {
+    reviewActionId.value = null
+  }
+  setTimeout(() => notice.value = '', 2800)
+}
+
 async function loadActivity() {
   loading.value = true; loadError.value = ''
   try {
@@ -80,7 +133,7 @@ async function loadActivity() {
     joined.value = Boolean(props.currentUser && participants.some(person => person.display_name === props.currentUser.name))
     membershipStatus.value = membership.membership?.status || null
   } catch (error) { if (error.status === 404) emit('notfound'); else loadError.value = error.message }
-  finally { loading.value = false }
+  finally { loading.value = false; await loadPendingRequests() }
 }
 onMounted(loadActivity)
 </script>
@@ -121,11 +174,48 @@ onMounted(loadActivity)
           <section class="detail-section"><div class="detail-section-title"><span>03</span><h2>สิ่งที่ควรเตรียม</h2></div><div class="prepare-list"><span v-for="(item,index) in activity.note" :key="item"><i><Check /></i><b>{{ item }}</b><small>0{{ index+1 }}</small></span></div></section>
 
           <section class="detail-section members-section"><div class="detail-section-title"><span>04</span><h2>เพื่อนที่เข้าร่วม</h2></div><div class="members-head"><div class="member-avatars"><i v-for="(member,index) in activity.members" :key="member" :style="{ '--i': index }">{{ member[0] }}</i></div><p><b>{{ currentCount }} คนเข้าร่วมแล้ว</b><br>เหลืออีก {{ spotsLeft }} ที่ แล้วมาเจอกัน!</p></div><div class="member-names"><span v-for="member in activity.members" :key="member"><i>{{ member[0] }}</i><b>{{ member }}</b><small>เข้าร่วมแล้ว</small></span></div></section>
+
+          <section v-if="canEdit" ref="approvalSection" class="detail-section approval-section">
+            <div class="detail-section-title">
+              <span>05</span>
+              <h2>คำขอเข้าร่วม</h2>
+              <b v-if="pendingRequests.length" class="request-count">{{ pendingRequests.length }}</b>
+            </div>
+            <div v-if="requestsLoading" class="detail-requests-loading"><i></i><p>กำลังโหลดคำขอ...</p></div>
+            <div v-else-if="pendingRequests.length" class="detail-approval-list">
+              <article v-for="request in pendingRequests" :key="request.id">
+                <span class="request-avatar">{{ request.display_name[0] }}</span>
+                <div>
+                  <small>ขอเข้าร่วม • {{ requestTime(request.created_at) }}</small>
+                  <h3>{{ request.display_name }}</h3>
+                  <p>รอการอนุมัติจากคุณ</p>
+                </div>
+                <div>
+                  <button class="reject" :disabled="reviewActionId === request.id" @click="reviewRequest(request, 'reject')">
+                    <X :size="14" /> ปฏิเสธ
+                  </button>
+                  <button class="approve" :disabled="reviewActionId === request.id || spotsLeft <= 0" @click="reviewRequest(request, 'approve')">
+                    <Check :size="14" /> อนุมัติ
+                  </button>
+                </div>
+              </article>
+            </div>
+            <div v-else class="detail-requests-empty">
+              <UserPlus :size="22" />
+              <p>ยังไม่มีคำขอเข้าร่วม</p>
+              <small>เมื่อมีคนขอเข้าร่วมกิจกรรมนี้ จะแสดงที่นี่</small>
+            </div>
+          </section>
         </div>
 
         <aside class="detail-aside">
           <article class="host-card"><span>ผู้สร้างกิจกรรม</span><div><i>{{ activity.host[0] }}</i><div><h3>{{ activity.host }}</h3><p>{{ activity.hostInfo }}</p></div><b><ShieldCheck :size="15" /> ยืนยันแล้ว</b></div><p>“อยากให้ทุกคนได้ออกมาเล่นและรู้จักเพื่อนใหม่ครับ”</p><button @click="emit('message', activityId)"><MessageCircle :size="17" /> ส่งข้อความ</button></article>
           <article class="join-card"><div><span><Users :size="18" /> สถานะกิจกรรม</span><b v-if="spotsLeft > 0"><i></i> เปิดรับอีก {{ spotsLeft }} คน</b><b v-else class="full">สมาชิกครบแล้ว</b></div><h3>พร้อมไปเล่นด้วยกันไหม?</h3><p>{{ activity.approval ? 'กิจกรรมนี้ต้องรอผู้สร้างอนุมัติก่อนเข้าร่วม' : 'กดเข้าร่วมแล้วอย่าลืมมาตรงเวลานะ' }}</p><button :class="{joined}" :disabled="(spotsLeft===0 && !joined) || membershipStatus==='pending'" @click="toggleJoin"><Check v-if="joined" :size="19" /><template v-if="membershipStatus==='pending'">รอการอนุมัติ</template><template v-else-if="joined">เข้าร่วมแล้ว</template><template v-else>ขอเข้าร่วม <ChevronRight :size="18" /></template></button><small v-if="joined"><Check :size="12" /> เพิ่มกิจกรรมไว้ในรายการของคุณแล้ว</small><small v-else-if="membershipStatus==='pending'">ผู้สร้างกิจกรรมได้รับคำขอแล้ว</small><small v-else>ยกเลิกได้ตลอดก่อนกิจกรรมเริ่ม</small></article>
+          <article v-if="canEdit && pendingRequests.length" class="host-requests-card">
+            <span><UserPlus :size="16" /> คำขอรออนุมัติ</span>
+            <p>มี {{ pendingRequests.length }} คนรอการตัดสินใจ</p>
+            <button @click="scrollToRequests">จัดการคำขอ</button>
+          </article>
           <button class="report-button" @click="openReport"><Flag :size="14" /> รายงานกิจกรรมนี้</button>
         </aside>
       </div>
