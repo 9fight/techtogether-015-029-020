@@ -43,7 +43,18 @@ async function loadLandingActivities() {
   try { activities.value = (await activitiesApi.list()).slice(0,3).map(item => ({ ...item, day:formatThaiDate(item.date), tone:toneMap[item.sport] || 'lime' })) }
   catch { activities.value = [] }
 }
-const syncPath = () => { currentPage.value = pageFromPath(); selectedActivityId.value = Number(messageMatch()?.[1] || editMatch()?.[1] || detailMatch()?.[1] || 1) }
+const protectedPages = ['create', 'edit', 'chat', 'my-activities', 'notifications']
+const syncPath = () => {
+  currentPage.value = pageFromPath()
+  selectedActivityId.value = Number(messageMatch()?.[1] || editMatch()?.[1] || detailMatch()?.[1] || 1)
+  if (currentUser.value && (currentPage.value === 'login' || currentPage.value === 'register')) {
+    openActivities()
+    return
+  }
+  if (!currentUser.value && !authToken.get() && protectedPages.includes(currentPage.value)) {
+    openAuth('login', window.location.pathname)
+  }
+}
 const openActivities = () => { history.pushState({}, '', '/activities'); currentPage.value = 'activities'; window.scrollTo(0, 0) }
 const openAuth = (mode = 'login', returnTo = '/activities') => { returnAfterAuth.value = returnTo; history.pushState({}, '', `/${mode}`); currentPage.value = mode; menuOpen.value = false; window.scrollTo(0, 0) }
 const openCreate = () => { if (!currentUser.value) return openAuth('login', '/activities/create'); history.pushState({}, '', '/activities/create'); currentPage.value = 'create'; window.scrollTo(0, 0) }
@@ -72,12 +83,17 @@ const logout = () => { authToken.clear(); currentUser.value = null; goHome() }
 onMounted(async () => {
   window.addEventListener('popstate', syncPath)
   loadLandingActivities()
-  const protectedDestination = ['create', 'edit', 'chat', 'my-activities', 'notifications'].includes(currentPage.value) ? window.location.pathname : ''
+  const protectedDestination = protectedPages.includes(currentPage.value) ? window.location.pathname : ''
   if (!authToken.get()) {
     if (protectedDestination) openAuth('login', protectedDestination)
     return
   }
-  try { currentUser.value = (await authApi.me()).user }
+  try {
+    currentUser.value = (await authApi.me()).user
+    if (currentPage.value === 'login' || currentPage.value === 'register') {
+      openActivities()
+    }
+  }
   catch {
     authToken.clear()
     if (protectedDestination) openAuth('login', protectedDestination)
